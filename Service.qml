@@ -2917,9 +2917,15 @@ Item {
         // time so the popup never depends on the delegate staying alive.
         property var anchorRect: ({ x: 0, y: 0, width: 0, height: 0 })
         property var model: DockPreview.initial()
-        readonly property var hoveredItem: previewState.model.hovered
-        readonly property var shownItem: previewState.model.shown
-        readonly property bool showing: shownItem !== null
+        // Not a binding on model.shown: that binding looped (shownItem) every
+        // time the Preview opened or a thumbnail was clicked, and the loop
+        // could drop the click's focus before it ran.
+        property var shownSnapshot: null
+        property bool showing: false
+        onModelChanged: {
+          shownSnapshot = model ? model.shown : null
+          showing = !!shownSnapshot
+        }
 
         function enabledFor(item) {
           return root.taskbar.showPreviews && item.kind === "window"
@@ -2928,11 +2934,23 @@ Item {
         function send(event) {
           var result = DockPreview.transition(previewState.model, event,
             { previewPeek: root.taskbar.previewPeek, warp: root.taskbar.previewWarpPointer })
-          // The state first: it can flip the popup's visibility, whose
+          // Commit and focus before the popup hides, so the raise is already
+          // started when the popup goes. The model write below is what hides
+          // it, and that write is the post-click state: the visibility
+          // handler then sees the peek as committed and does not restore it.
+          var early = []
+          var rest = []
+          for (let i = 0; i < result.effects.length; i++) {
+            let kind = result.effects[i].type
+            if (kind === "commit" || kind === "focus") early.push(result.effects[i])
+            else rest.push(result.effects[i])
+          }
+          for (let e = 0; e < early.length; e++) previewState.perform(early[e])
+          // The state next: it can flip the popup's visibility, whose
           // handler sends its own event and reads the state as it now is.
           previewState.model = result.state
           previewState.arm(result.timers)
-          for (let i = 0; i < result.effects.length; i++) previewState.perform(result.effects[i])
+          for (let r = 0; r < rest.length; r++) previewState.perform(rest[r])
         }
 
         function arm(timers) {
@@ -3030,7 +3048,7 @@ Item {
       PopupWindow {
         id: previewPopup
 
-        readonly property var liveItem: DockPreview.liveItem(previewState.shownItem, dockState.items)
+        readonly property var liveItem: DockPreview.liveItem(previewState.shownSnapshot, dockState.items)
         readonly property var liveWindows: liveItem ? (liveItem.windows || [liveItem.window]) : []
         // The thumbnail cells are keyed by Window id and only rebuilt when
         // the set of Windows changes. A peek moves focus, which rebuilds
