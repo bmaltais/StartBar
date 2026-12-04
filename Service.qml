@@ -263,6 +263,7 @@ Item {
         pinPlacements: dockSettings.placements,
         grouped: !!(root.taskbar && root.taskbar.groupWindows),
         lookup: function (name) { return DesktopEntries.heuristicLookup(name) },
+        apps: DesktopEntries.applications.values,
         byId: function (appId) { return DesktopEntries.byId(appId) },
       })
       dockState.itemsState = next.state
@@ -339,9 +340,11 @@ Item {
   // blank Letter Tile forever, since nothing else re-resolves an Item once
   // built — Hyprland's own onRawEvent refresh happens to paper over this on
   // a busy desktop, but not on one sitting idle right after the Dock loads.
+  // applicationsChanged, not the model's valuesChanged: a rescan that only
+  // edits an entry (its StartupWMClass, say) updates the same object in place.
   Connections {
-    target: DesktopEntries.applications
-    function onValuesChanged() { dockState.refresh() }
+    target: DesktopEntries
+    function onApplicationsChanged() { dockState.refresh() }
   }
 
   // A Window's `class` (used for both App resolution and the Letter Tile
@@ -426,7 +429,8 @@ Item {
   }
 
   function resolveApp(window) {
-    return DockModel.resolveApp(window.class, function (name) { return DesktopEntries.heuristicLookup(name) })
+    return DockModel.resolveApp(window.class, function (name) { return DesktopEntries.heuristicLookup(name) },
+      DesktopEntries.applications.values)
   }
 
   // App icons, for the Dock and the Start menu (IconResolver.qml): Qt's

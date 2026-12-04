@@ -13,6 +13,7 @@ What StartBar does today. Vocabulary is defined in [CONTEXT.md](../CONTEXT.md); 
 
 - One Dock per monitor: a full-width bar along the bottom edge with the Start button, the Items and an optional clock. Every Dock shows the same Items.
 - One Window Item per Window, across all workspaces and all monitors, including special workspaces.
+- A Window's App is the desktop entry its class names: by id or `StartupWMClass`; failing that, for another Chromium browser's web app, by its `chrome-` form; failing that, the one visible entry whose `Name` is the class, ignoring case (an AppImage's entry often has neither). Two entries of that `Name` match nothing.
 - A Window whose App cannot be resolved shows a Letter Tile and cannot be pinned.
 - An App whose icon file Qt cannot find shows a Letter Tile with the first letter of its name (the Start menu leaves the icon blank), and the Dock and the Start menu, sharing one lookup (`IconResolver.qml`), search the icon directories for the file itself: at once, then every ~10 seconds, three searches in all. If it finds one the icon replaces the tile. (Qt remembers a miss until the shell restarts, so an icon installed after the App was first looked up, such as a package installed while the shell runs, would otherwise stay blank.)
 - Grouping (`groupWindows`, true; added 2026-10-10): with it on, an App's Windows collapse into one Group Item when it has two or more; a lone Window is a plain Window Item as ever. See "Grouping" below.
