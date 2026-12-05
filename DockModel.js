@@ -434,15 +434,30 @@ function newItemsState() {
 }
 
 // A Window's App from its class: the desktop entry `lookup` finds for it, or
-// failing that the one for a Chromium web app's Omarchy-style class. null when
-// the class is empty or nothing matches. `lookup(name)` is the shell's
-// DesktopEntries.heuristicLookup, or a fake.
-function resolveApp(windowClass, lookup) {
+// failing that the one for a Chromium web app's Omarchy-style class, or failing
+// that the one in `apps` named like the class. null when the class is empty or
+// nothing matches. `lookup(name)` is the shell's DesktopEntries.heuristicLookup,
+// or a fake; `apps` is DesktopEntries.applications.values.
+function resolveApp(windowClass, lookup, apps) {
   if (!windowClass) return null;
   var app = lookup(windowClass);
   if (app) return app;
   var alias = chromeAppClass(windowClass);
-  return alias ? lookup(alias) || null : null;
+  return (alias && lookup(alias)) || appNamed(windowClass, apps);
+}
+
+// The one App whose Name is `name`, ignoring case; null when none or several
+// are. For an entry whose id is not the class and has no StartupWMClass, such
+// as one made for an AppImage.
+function appNamed(name, apps) {
+  var wanted = name.toLowerCase();
+  var found = null;
+  for (var i = 0; apps && i < apps.length; i++) {
+    if (String(apps[i].name).toLowerCase() !== wanted) continue;
+    if (found) return null;
+    found = apps[i];
+  }
+  return found;
 }
 
 // What an "openwindow" event's data ("address,workspace,class,title") says,
@@ -489,6 +504,7 @@ function placedList(pinPlacements, windowPlacements) {
 //   pinPlacements  the persisted Placed Pins, [{ key, index }]
 //   grouped        the groupWindows setting
 //   lookup         DesktopEntries.heuristicLookup, or a fake
+//   apps           DesktopEntries.applications.values, for a match by Name
 //   byId           DesktopEntries.byId, or a fake: a Pin's App by id
 // Returns:
 //   state    the next state, to be passed in on the next call
@@ -547,7 +563,7 @@ function refreshItems(state, input) {
   var lookup = input.lookup;
   var items = buildDockItems(
     windows,
-    function (window) { return resolveApp(window.class, lookup); },
+    function (window) { return resolveApp(window.class, lookup, input.apps); },
     input.pins,
     function (appId) { return appId ? input.byId(appId) || null : null; },
     placedList(input.pinPlacements, state.windowPlacements),
