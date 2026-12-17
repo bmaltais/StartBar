@@ -45,7 +45,7 @@ The Pins that belong to no workspace (`pins`), drawn first in every Dock and sho
 _Avoid_: favourites, dock section, pinned area
 
 **Workspace label**:
-The number at the start of a Section: the workspace's slot in the monitor's Omarchy block (10 is drawn 0), or its name when there is no block. Clicking it goes to the workspace and, when nothing runs there, starts every Pin of it.
+The number at the start of a Section: the workspace's slot in the monitor's Omarchy block (10 is drawn 0), or its name when there is no block. Clicking it goes to the workspace and, when nothing runs there, starts every Pin of it. Dragging it lifts the whole Section and reorders the workspaces (their ids, Windows, Pins and saved layout modes move together).
 _Avoid_: badge (the workspace badge is on an Item), tab, header
 
 **Active Window**:
