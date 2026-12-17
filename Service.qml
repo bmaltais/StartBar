@@ -2501,15 +2501,20 @@ Item {
           pad: dockRow.pad,
           spacing: dockRow.spacing,
           edgePad: panel.edgePad,
-          count: repeater.count,
+          rows: dockRow.slotRows,
           start: { size: startButton.width },
           clock: { visible: clock.visible, width: clock.width, height: clock.height },
         })
         readonly property int itemWidth: iconSize + pad
         readonly property var slot: DockGeometry.slot(root.taskbar.position, dockRow.iconSize, Style.spacing.xxs)
         readonly property int itemLength: dockRow.vertical ? dockRow.slot.height : dockRow.itemWidth
-        // The distance between two Items' slots along the bar.
-        readonly property real step: itemLength + spacing
+        // The rows of the Dock and where each starts along the bar from the
+        // row's own start (DockGeometry.slotOffsets): drag, fit and the settle
+        // position work from these, never from `index * step`. Every row is an
+        // Item for now.
+        readonly property var slotRows: DockGeometry.itemRows(repeater.count)
+        readonly property var offsets: DockGeometry.slotOffsets(dockRow.slotRows, dockRow.iconSize,
+          DockGeometry.slotExtra(panel.edge, dockRow.pad), dockRow.spacing, dockRow.vertical)
 
         // Drag to reorder (docs/SPEC.md "Input"; CONTEXT.md "Placed"). The
         // dragged Item's own delegate stays put in the Repeater (so every
@@ -2544,9 +2549,9 @@ Item {
           if (!dockRow.dragKey) return
           var f = DockInteraction.onAxis(dockRow.vertical, dockRow.ghostCenter(), dockRow.rect())
           dockRow.drag = DockInteraction.dragMove(dockRow.drag, f.ghost, f.row,
-            dockRow.step, dockRow.iconSize, dockState.items.length)
+            dockRow.offsets, dockRow.iconSize)
           var along = DockInteraction.clampGhostX(dockRow.vertical ? dragProbe.y : dragProbe.x, f.row,
-            dockRow.step, dockState.items.length)
+            dockRow.offsets, dockRow.vertical ? dragProbe.height : dragProbe.width)
           dragGhost.x = dockRow.vertical ? dragProbe.x : along
           dragGhost.y = dockRow.vertical ? along : dragProbe.y
         }
@@ -2588,9 +2593,10 @@ Item {
             root.unpinFromDrag(root.menuAppId(item))
           } else {
             let slot = decision.action === "reorder" ? decision.index : from
+            let start = DockInteraction.landingStart(dockRow.offsets, from, slot)
             dockRow.settlingKey = item.key
-            settleX.to = dockRow.vertical ? dockRow.dragHomeX : dockRow.x + slot * dockRow.step
-            settleY.to = dockRow.vertical ? dockRow.y + slot * dockRow.step : dockRow.dragHomeY
+            settleX.to = dockRow.vertical ? dockRow.dragHomeX : dockRow.x + start
+            settleY.to = dockRow.vertical ? dockRow.y + start : dockRow.dragHomeY
             dragGhost.scale = 1
             settle.restart()
             if (decision.action === "reorder") root.placeItem(item, decision.index)
@@ -2632,7 +2638,7 @@ Item {
             // Items the dragged one has passed step aside by one slot, and a
             // pressed Item shrinks a little before it is lifted.
             property real dragShift: dockRow.dragKey !== ""
-              ? DockInteraction.slotShift(dockRow.drag, dockItem.index, dockRow.step) : 0
+              ? DockInteraction.slotShift(dockRow.drag, dockItem.index, dockRow.offsets, dockRow.spacing) : 0
             Behavior on dragShift {
               enabled: !dockRow.dropping
               NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
