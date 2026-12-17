@@ -126,8 +126,9 @@ function focusWindowAndWarp(address) {
 function moveWindows(workspace, addresses) {
   var list = (addresses || []).map(Script.normalizedAddress).filter(function (address) { return address !== null; });
   if (typeof workspace !== "number" || workspace < 1 || workspace % 1 !== 0 || list.length === 0) return null;
-  var script = "ws=\"$1\"; shift; for a in \"$@\"; do "
-    + "hyprctl dispatch \"hl.dsp.window.move({ workspace = \\\"$ws\\\", follow = false, window = \\\"address:$a\\\" })\" >/dev/null; done";
+  // A Window maximized or full screen on the target workspace is taken out of that state first, as Move to monitor does.
+  var script = "ws=\"$1\"; shift; " + Script.unsetFullscreenOn("$ws", "") + "; for a in \"$@\"; do "
+    + Script.moveToWorkspace("$ws", "$a") + "; done";
   return Script.argv(script, [String(workspace)].concat(list));
 }
 

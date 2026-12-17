@@ -2,6 +2,9 @@ require("./qmlimport");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const H = require("../DockHyprland.js");
 const Snap = require("../DockSnap.js");
 const { windowActions } = require("../DockModel.js");
@@ -294,6 +297,22 @@ test("moveWindows moves each Window without following it, the workspace and addr
   assert.match(script, /hl\.dsp\.window\.move\(\{ workspace = \\"\$ws\\", follow = false, window = \\"address:\$a\\" \}\)/);
   assert.ok(!script.includes("153") && !script.includes(ADDR));
   assert.equal(spawnSync("bash", ["-n"], { input: script }).status, 0);
+});
+
+test("moveWindows takes a maximized or full screen Window of the target workspace out of that state, then moves", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mv-"));
+  const clients = [{ address: "0xmax", workspace: { id: 153 }, fullscreen: 1 }, { address: "0xplain", workspace: { id: 153 }, fullscreen: 0 }, { address: "0xelse", workspace: { id: 151 }, fullscreen: 2 }];
+  fs.writeFileSync(path.join(dir, "hyprctl"), `#!/usr/bin/env bash
+if [ "$1" = -j ]; then echo '${JSON.stringify(clients)}'; else echo "$2" >> "${dir}/log"; fi
+`, { mode: 0o755 });
+  const argv = H.moveWindows(153, [ADDR]);
+  spawnSync("bash", argv.slice(1), { env: { ...process.env, PATH: dir + ":" + process.env.PATH } });
+  const log = fs.readFileSync(path.join(dir, "log"), "utf8");
+  fs.rmSync(dir, { recursive: true });
+  assert.match(log, /mode = "maximized", action = "unset", window = "address:0xmax"/);
+  assert.doesNotMatch(log, /0xplain|0xelse/);
+  assert.ok(log.indexOf("unset") < log.indexOf("window.move"), "the state goes first, then the move");
+  assert.match(log, /window\.move\(\{ workspace = "153", follow = false, window = "address:0x56538020a4f0" \}\)/);
 });
 
 test("moveWindows with no usable workspace or Window produces no command", () => {
