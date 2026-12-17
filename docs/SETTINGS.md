@@ -35,7 +35,7 @@ The Dock is a Windows 11-style bar along the bottom edge of every monitor.
 | `showWorkspaceBadge` | `false` | Workspace number or name over each window's icon |
 | `groupWindows` | `true` | One stacked icon per app with two or more windows; hover it to pick a window from the previews |
 | `workspaceSections` | `false` | Group the Dock's Items by workspace: each workspace of the monitor is a Section with its number, after the shelf (the Pins). Windows keep Launch Order within a Section, and a Pin can belong to one workspace (the Item menu's "Pin to workspace") |
-| `foldSections` | `true` | With `workspaceSections`: a Section for a workspace you are not on folds into a stack of up to three icons; rest the pointer on it to open it. The shelf folds too when it holds more than one Pin |
+| `foldSections` | `true` | With `workspaceSections`: a Section for a workspace you are not on folds into a stack of up to three icons; rest the pointer on it for about half a second to open it, and it folds again once the pointer has been off the Dock for a third of a second. The shelf folds too when it holds more than one Pin |
 | `barHeight` | `48` | Bar height in px |
 | `edgeSpacing` | `12` | Space in px at the start of the bar before the Start button, and between the bar and the menus and previews that rise from it (the Start menu's side margin matches it) |
 | `opacity` | `0.9` | Bar background opacity, 0 to 1 (at most 0.35 while Omarchy's bar is Glassy) |

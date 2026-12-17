@@ -108,17 +108,17 @@ Scope {
     var result = Fold.transition(feed.foldState, event)
     if (result.state === feed.foldState) return
     var effects = result.effects
-    for (let e = 0; e < effects.length; e++) if (effects[e].type === "release") feed.releasing()
+    // Before the state changes: the row holds a Section only once it knows where its start was.
+    for (let e = 0; e < effects.length; e++) {
+      if (effects[e].type === "open") feed.opening(effects[e].key)
+      else if (effects[e].type === "release") feed.releasing()
+    }
     feed.foldState = result.state
     if (result.timers.dwell === "start") dwellTimer.restart()
     else if (result.timers.dwell === "stop") dwellTimer.stop()
     if (result.timers.leave === "start") leaveTimer.restart()
     else if (result.timers.leave === "stop") leaveTimer.stop()
-    var changed = false
-    for (let i = 0; i < effects.length; i++) {
-      if (effects[i].type === "open") feed.opening(effects[i].key)
-      if (effects[i].type === "open" || effects[i].type === "close") changed = true
-    }
+    var changed = effects.some(function (effect) { return effect.type === "open" || effect.type === "close" })
     if (changed) feed.rebuild(true)
     else if (event.type === "active" || event.type === "sections") feed.schedule()
   }
