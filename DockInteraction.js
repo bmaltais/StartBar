@@ -120,6 +120,12 @@ function dragRebase(drag, from) {
   return { key: drag.key, from: from, to: drag.to, outside: drag.outside };
 }
 
+// Whether slot `drag.from` of `rows` still holds the dragged row. A rebuild during the drag (a Section sprang open)
+// can drop the row or move it without telling the drag: a drop that planned on this slot would act on another row.
+function dragRowHeld(drag, rows) {
+  return dragActive(drag) && !!rows[drag.from] && rows[drag.from].key === drag.key;
+}
+
 // How far the Item in slot `index` is drawn from its own slot while a drag is
 // on: the dragged row's length plus `spacing`, for each Item the dragged Item
 // has passed. The dragged Item's own slot stays where it is.
@@ -186,6 +192,7 @@ if (typeof module !== "undefined" && module.exports) {
     dragStart: dragStart,
     dragMove: dragMove,
     dragRebase: dragRebase,
+    dragRowHeld: dragRowHeld,
     onAxis: onAxis,
     isOutsideRow: isOutsideRow,
     clampGhostX: clampGhostX,

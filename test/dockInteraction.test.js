@@ -253,6 +253,16 @@ test("rows of different lengths all step aside by the dragged row's own pitch", 
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(back, i, offsets, 2)), [50, 50, 50, 0, 0]);
 });
 
+test("a drop plans only while its slot still holds the dragged row", () => {
+  const rows = [{ key: "a" }, { key: "b" }, { key: "c" }];
+  assert.equal(DI.dragRowHeld(DI.dragStart("b", 1), rows), true);
+  // The row went, or another one took its slot (a rebuild the drag was not told about)
+  assert.equal(DI.dragRowHeld(DI.dragStart("b", 1), [{ key: "a" }, { key: "c" }]), false);
+  assert.equal(DI.dragRowHeld(DI.dragStart("b", 2), rows), false);
+  assert.equal(DI.dragRowHeld(DI.dragStart("b", -1), rows), false);
+  assert.equal(DI.dragRowHeld(DI.initialDrag(), rows), false);
+});
+
 test("the rows changed under a drag: the dragged row's slot is rebased and the target kept", () => {
   const drag = DI.dragMove(DI.dragStart("a", 3), { x: 20, y: 10 }, { x: 0, y: 0, width: 183, height: 48 }, [{ start: 0, length: 48 }, { start: 50, length: 48 }], 32);
   assert.deepEqual(DI.dragRebase(drag, 5), { key: "a", from: 5, to: drag.to, outside: false });

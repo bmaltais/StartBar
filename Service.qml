@@ -2597,6 +2597,9 @@ Item {
         // DockGeometry.holdOrigin), so nothing moves under the pointer.
         x: dockRow.holding && !dockRow.vertical ? dockRow.heldAlong : panel.geo.row.x
         y: dockRow.holding && dockRow.vertical ? dockRow.heldAlong : panel.geo.row.y
+        // A held row moves under a drag that rests: the slot under the ghost is worked out again.
+        onXChanged: dockRow.updateDragPreview()
+        onYChanged: dockRow.updateDragPreview()
         Behavior on x { enabled: dockRow.releasing && !dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
         Behavior on y { enabled: dockRow.releasing && dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
 
@@ -2711,12 +2714,12 @@ Item {
         // Row) is what the pointer drags; dragGhost shows the Item in its
         // place, a little bigger than the rest and stopping at the first
         // and last slot; the Items between the two slots step aside by
-        // dragShift, so the gap shows where a drop would land. dragKey
+        // DragShift, so the gap shows where a drop would land. dragKey
         // empty means "no drag in progress".
         property var drag: DockInteraction.initialDrag()
         readonly property string dragKey: dockRow.drag.key
         // True from the drop until the Items have been reordered, so their
-        // dragShift snaps back to 0 instead of gliding against the reorder.
+        // DragShift snaps back to 0 instead of gliding against the reorder.
         property bool dropping: false
 
         // The rows changed under a drag (a Section sprang open): the dragged row has a new slot, and so may the
@@ -2725,7 +2728,13 @@ Item {
           target: rowFeed
           function onSlotIndexChanged() {
             if (!dockRow.dragKey) return
-            dockRow.drag = DockInteraction.dragRebase(dockRow.drag, rowFeed.slotOf(dockRow.dragKey))
+            var from = rowFeed.slotOf(dockRow.dragKey)
+            // The dragged row is gone from the rows: its delegate goes too, and nothing could drop it.
+            if (from < 0) {
+              dockRow.cancelDrag()
+              return
+            }
+            dockRow.drag = DockInteraction.dragRebase(dockRow.drag, from)
             dockRow.updateDragPreview()
           }
         }
@@ -2771,6 +2780,11 @@ Item {
         // shelf pins the App there and takes its Windows along
         // (DockSectionDrag.plan, root.dropInSections), not placeItem.
         function finishDrag(item) {
+          // The rows changed under the drag and the dragged row is no longer in its slot: a drop would act on another row.
+          if (!DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
+            dockRow.cancelDrag()
+            return
+          }
           var f = DockInteraction.onAxis(dockRow.vertical, dockRow.ghostCenter(), dockRow.rect())
           var decision = DockInteraction.dragDrop(dockRow.drag, f.ghost, f.row,
             dockRow.iconSize, { pinned: item.kind === "pin" || !!item.pinned })
@@ -2782,15 +2796,7 @@ Item {
             view: { pins: dockSettings.pins, workspacePins: dockSettings.workspacePins },
             merged: rowFeed.merged, routes: root.moveRoutes, now: Date.now(),
           }) : null
-          dockRow.dropping = true
-          dockRow.drag = DockInteraction.initialDrag()
-          revealState.set("drag", false)
-          root.dragInProgress = false
-          if (rowFeed.sectionsMode) {
-            rowFeed.dispatch({ type: "dragOver", key: "" })
-            // The Windows that changed while the rows were held are read now.
-            dockState.refresh()
-          }
+          dockRow.endDrag()
 
           // The ghost settles into the slot the Item now has, then gives way
           // to it; a drag-out has no slot to settle into.
@@ -2808,7 +2814,31 @@ Item {
             if (plan) root.dropInSections(plan)
             else if (decision.action === "reorder") root.placeItem(item, decision.index)
           }
+        }
+
+        // The drag is over, dropped or not: its state, the Dock's holds and the Section the ghost rested on go. The
+        // Items' DragShift snaps back instead of gliding against the reorder that follows.
+        function endDrag() {
+          dockRow.dropping = true
+          dockRow.drag = DockInteraction.initialDrag()
+          revealState.set("drag", false)
+          root.dragInProgress = false
+          if (rowFeed.sectionsMode) {
+            rowFeed.dispatch({ type: "dragOver", key: "" })
+            // The Windows that changed while the rows were held are read now.
+            dockState.refresh()
+          }
           Qt.callLater(function () { dockRow.dropping = false })
+        }
+
+        // A drag that did not end in a drop (the grab was cancelled, or the dragged row went from the Dock): nothing is
+        // pinned, moved or reordered, and the ghost goes.
+        function cancelDrag() {
+          dockRow.endDrag()
+          settle.stop()
+          dockRow.settlingKey = ""
+          dragGhost.visible = false
+          dragGhost.scale = 1
         }
 
         // The Item whose ghost is still settling into its slot, and where the
@@ -2942,6 +2972,8 @@ Item {
                   if (dockItem.live) dockItem.modelData = dockItem.live
                   if (dockItem.liveRow) dockItem.section = dockItem.liveRow.section
                 }
+                // Its MouseArea would have ended the drag; a drag whose delegate is gone never gets a drop.
+                Component.onDestruction: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                 readonly property bool active: dockItem.modelData.active
                 readonly property bool attention: dockItem.modelData.attention
@@ -3148,6 +3180,9 @@ Item {
                         dockRow.finishDrag(dockItem.modelData)
                       }
                     }
+
+                    // The grab was taken from the MouseArea (a popup opened, the Dock went): no drop, in either mode.
+                    onCanceled: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                     onClicked: function (mouse) {
                       if (dockItem.wasDragged) return
