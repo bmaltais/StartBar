@@ -29,9 +29,9 @@ test("paths follow XDG_STATE_HOME, HOME and the runtime folder as Omarchy and Sh
   assert.equal(custom.showDesktop, "/tmp/startbar-showdesktop-0");
 });
 
-test("Show desktop's state file gives each hidden Window's workspace, addresses without 0x", () => {
+test("Show desktop's state file gives each hidden Window's workspace, addresses as 0x hex", () => {
   const text = "0xaaa\n0xabc 153 true 1 2 3 4 1\n0xdef 151 false 0 0 5 5 0\nbad\n";
-  assert.deepEqual(F.parseShowDesktop(text), { abc: 153, def: 151 });
+  assert.deepEqual(F.parseShowDesktop(text), { "0xabc": 153, "0xdef": 151 });
   assert.deepEqual(F.parseShowDesktop(""), {});
   assert.deepEqual(F.parseShowDesktop(undefined), {});
   assert.equal(F.hasShowDesktop([win("foot", 1), win("foot", 1, { workspace: "special:showdesktop0" })]), true);
@@ -73,6 +73,8 @@ test("describe: a label's slot counts its characters, a guest's mark included, a
   assert.equal(d.info["ws:151/label"].section.active, true);
   assert.equal(d.items.length, 2);
   assert.deepEqual(d.slotRows.map((r) => r.key), out.rows.map((r) => r.key));
+  assert.deepEqual(labels.map((r) => r.gap), [false, true], "only a label after another Section's rows starts with a gap");
+  assert.ok(d.slotRows.filter((r) => r.kind !== "label").every((r) => !r.gap));
 });
 
 test("classic rows are today's Items under their own keys", () => {
@@ -90,4 +92,26 @@ test("the signature changes with the active workspace and the Windows, not with 
   assert.notEqual(sig([w], { activeId: 152 }), base);
   assert.notEqual(sig([Object.assign({}, w, { active: true })]), base);
   assert.notEqual(sig([w, win("foot", 151)]), base);
+});
+
+test("memoizeApps asks for each Window class's App once, and remembers a miss", () => {
+  const asked = [];
+  const apps = F.memoizeApps((window) => { asked.push(window.class); return Object.hasOwn(APPS, window.class) ? APPS[window.class] : null; });
+  assert.equal(apps({ class: "foot" }), APPS.foot);
+  assert.equal(apps({ class: "foot" }), APPS.foot);
+  assert.equal(apps({ class: "nothing" }), null);
+  assert.equal(apps({ class: "nothing" }), null);
+  assert.equal(apps({ class: "constructor" }), null);
+  assert.deepEqual(asked, ["foot", "nothing", "constructor"]);
+});
+
+test("sectionRows resolves each Window class once however many Windows and shelf Pins ask", () => {
+  let asked = 0;
+  const counting = (window) => { asked += 1; return resolveApp(window); };
+  F.sectionRows({
+    windows: [win("foot", 151), win("foot", 151), win("foot", 152), win("firefox", 152)],
+    monitor: "DP-1", blocksText: "15\tDP-1\tx", mergedText: "", showDesktopText: "", activeId: 151, names: [],
+    pins: ["foot", "firefox"], workspacePins: {}, grouped: false, resolveApp: counting, resolveAppById,
+  });
+  assert.equal(asked, 2);
 });

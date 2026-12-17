@@ -333,6 +333,24 @@ function buildDockItems(windows, resolveApp, pins, resolveAppById, placements, g
 // `canLaunch` mirrors "New Window launches another instance": there must
 // be a resolved App to launch. `canClose` is true only for a Window Item;
 // a bare Pin has no Window to close.
+// The Windows an Item stands for: a Group's (or a shelf Pin's) `windows`, else its one `window`, else none.
+function windowsOf(item) {
+  if (item.windows && item.windows.length > 0) return item.windows;
+  return item.window ? [item.window] : [];
+}
+
+// The Window after the Active one in `windows`, wrapping round; the first when none is active, undefined for none.
+function nextWindow(windows) {
+  var at = -1;
+  for (var i = 0; i < windows.length; i++) if (windows[i].active) at = i;
+  return windows[(at + 1) % windows.length];
+}
+
+// The App id an Item pins and unpins under: a Pin's own, or a Window Item's resolved App's; null when it has none.
+function appIdOf(item) {
+  return item.kind === "pin" ? item.appId : item.app ? item.app.id : null;
+}
+
 function menuFor(item) {
   var pinned = item.kind === "pin" || !!item.pinned;
   return {
@@ -700,6 +718,9 @@ if (typeof module !== "undefined" && module.exports) {
     windowActions: windowActions,
     movedPlacements: movedPlacements,
     menuFor: menuFor,
+    windowsOf: windowsOf,
+    nextWindow: nextWindow,
+    appIdOf: appIdOf,
     PIN_KEY_PREFIX: PIN_KEY_PREFIX,
     pinKey: pinKey,
     isPinKey: isPinKey,

@@ -24,7 +24,7 @@ test("a Group Item steps to the next Window of the group, or waits for a Preview
 
 test("a workspace Pin with no Window there switches to its workspace, then launches", () => {
   const pin = { kind: "pin", appId: "foot", app: {}, home: "workspace", windows: undefined };
-  assert.deepEqual(A.itemClick(pin, ws, true), { type: "launch", workspace: 153 });
+  assert.deepEqual(A.itemClick(pin, ws, true), { type: "launch", workspace: "153" });
 });
 
 test("a shelf Pin focuses, then cycles, its Windows on the active workspace, else launches here", () => {
@@ -77,4 +77,31 @@ test("the menu leaves out what is already so", () => {
   assert.deepEqual(A.pinRows(pin, ws, ["foot"], {}).map((r) => r.label), ["Pin to shelf", "Unpin from taskbar"]);
   assert.deepEqual(A.pinRows(windowItem(win("0xa"), { pinnable: false, app: null }), ws, [], {}), []);
   assert.deepEqual(A.pinRows(windowItem(win("0xa")), { kind: "scratch", id: null, label: "S" }, [], {}).map((r) => r.label), ["Pin to shelf"]);
+});
+
+test("a launch from a workspace Section switches to its numbered workspace first; the shelf and no Section do not", () => {
+  assert.equal(A.launchTarget(ws), "153");
+  assert.equal(A.launchTarget(shelf), null);
+  assert.equal(A.launchTarget({ kind: "workspace", id: -5, label: "mail" }), null);
+  assert.equal(A.launchTarget(null), null);
+});
+
+test("a launch exempts its App's first Window for a while, and no other App", () => {
+  const map = A.exempt({}, "foot", 1000);
+  assert.equal(A.takeExemption(map, "firefox", 1100).exempt, false);
+  const taken = A.takeExemption(map, "foot", 1100);
+  assert.equal(taken.exempt, true);
+  assert.equal(A.takeExemption(taken.map, "foot", 1200).exempt, false, "consumed by the first Window");
+  assert.equal(A.takeExemption(map, "foot", 1000 + A.LAUNCH_EXEMPT_MS + 1).exempt, false, "expired");
+  assert.equal(A.takeExemption(map, null, 1100).exempt, false);
+  assert.equal(A.takeExemption(map, "constructor", 1100).exempt, false);
+  assert.deepEqual(Object.keys(map), ["app:foot"], "the map passed in is not changed");
+});
+
+test("two launches of different Apps are both exempt, until each one's first Window", () => {
+  let map = A.exempt(A.exempt({}, "foot", 1000), "mail", 1100);
+  let taken = A.takeExemption(map, "mail", 1200);
+  assert.equal(taken.exempt, true);
+  taken = A.takeExemption(taken.map, "foot", 1300);
+  assert.equal(taken.exempt, true);
 });

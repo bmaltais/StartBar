@@ -308,7 +308,9 @@ Item {
         let app = opened.class ? root.resolveApp({ class: opened.class }) : null
         if (app && app.id) dockSettings.apply({ type: "pushRecentApp", appId: app.id })
         // docs/SPEC.md "New window workspace"
-        if (root.taskbar && root.taskbar.newWindowWorkspace !== "off" && Date.now() >= root.launchExemptUntil) {
+        let taken = DockSectionActions.takeExemption(root.launchExempt, app ? app.id : null, Date.now())
+        root.launchExempt = taken.map
+        if (root.taskbar && root.taskbar.newWindowWorkspace !== "off" && !taken.exempt) {
           let command = DockHyprland.openOnOwnWorkspace(opened.address, root.taskbar.newWindowWorkspace)
           if (command) Quickshell.execDetached(command)
         }
@@ -466,30 +468,48 @@ Item {
     app.execute()
   }
 
-  // Workspace Sections (DockSectionActions.js decides, these run it). A launch from a Section or a label is
-  // not moved by newWindowWorkspace: Windows opening for a few seconds after it are left where they open.
-  property double launchExemptUntil: 0
+  // Workspace Sections (DockSectionActions.js decides, these run it). A launch from a Section or a label is not
+  // moved by newWindowWorkspace: the launched App's first Window is left where it opens.
+  property var launchExempt: ({})
+  // Launches waiting for their workspace: [{ target, launches: [{ app, run }] }], one switch and 250 ms each, in order.
   property var launchQueue: []
+  property var launchNow: []
 
-  function launchFromSection(app) {
-    root.launchExemptUntil = Date.now() + DockSectionActions.LAUNCH_EXEMPT_MS
-    root.launchApp(app)
+  function exemptLaunch(app) {
+    root.launchExempt = DockSectionActions.exempt(root.launchExempt, app ? app.id : null, Date.now())
   }
 
-  // After a switch to the Pin's workspace the new Window must open there, so launching waits for the switch.
-  function launchAfterSwitch(apps) {
-    root.launchExemptUntil = Date.now() + DockSectionActions.LAUNCH_EXEMPT_MS
-    root.launchQueue = apps
-    launchTimer.restart()
+  // Starts `app` (or runs `run`, one of its desktop actions) from outside a workspace: as a launch from a Section.
+  function launchFromSection(app, run) {
+    root.exemptLaunch(app)
+    if (run) run()
+    else root.launchApp(app)
+  }
+
+  // After a switch to the Section's workspace the new Window must open there, so each launch waits for its switch.
+  // A second click while one waits queues behind it: nothing is dropped.
+  function launchAfterSwitch(target, launches) {
+    root.launchQueue = root.launchQueue.concat([{ target: target, launches: launches }])
+    if (!launchTimer.running) root.launchNext()
+  }
+
+  function launchNext() {
+    if (root.launchQueue.length === 0) return
+    var next = root.launchQueue[0]
+    root.launchQueue = root.launchQueue.slice(1)
+    root.launchNow = next.launches
+    root.switchWorkspace(next.target)
+    launchTimer.start()
   }
 
   Timer {
     id: launchTimer
     interval: 250
     onTriggered: {
-      var apps = root.launchQueue
-      root.launchQueue = []
-      for (let i = 0; i < apps.length; i++) root.launchApp(apps[i])
+      var launches = root.launchNow
+      root.launchNow = []
+      for (let i = 0; i < launches.length; i++) root.launchFromSection(launches[i].app, launches[i].run)
+      root.launchNext()
     }
   }
 
@@ -498,25 +518,35 @@ Item {
     if (command) Quickshell.execDetached(command)
   }
 
-  // Left click on an Item in a Section.
-  function sectionItemClick(item, section) {
-    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews)
-    if (action.type === "focus") {
-      root.focusWindow(action.address)
-    } else if (action.type === "launch" && action.workspace !== null) {
-      root.switchWorkspace(String(action.workspace))
-      root.launchAfterSwitch([item.app])
-    } else if (action.type === "launch") {
-      root.launchFromSection(item.app)
+  // A launch from `section` (null in classic mode, where it is a plain launch): in a workspace Section the App
+  // starts on that workspace, which is shown first.
+  function launchFrom(section, app, run) {
+    if (!section) {
+      if (run) run()
+      else root.launchApp(app)
+      return
     }
+    var target = DockSectionActions.launchTarget(section)
+    if (target !== null) root.launchAfterSwitch(target, [{ app: app, run: run }])
+    else root.launchFromSection(app, run)
+  }
+
+  // Left click on an Item (`section` is null in classic mode).
+  function itemClick(item, section) {
+    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews)
+    if (action.type === "focus") root.focusWindow(action.address)
+    else if (action.type === "launch") root.launchFrom(section, item.app)
   }
 
   // Left click on a Section's label.
   function sectionLabelClick(section, items) {
     var action = DockSectionActions.labelClick(section, items)
     if (action.type !== "workspace") return
-    root.switchWorkspace(action.target)
-    if (action.launch.length > 0) root.launchAfterSwitch(action.launch.map(function (item) { return item.app }))
+    if (action.launch.length > 0) {
+      root.launchAfterSwitch(action.target, action.launch.map(function (item) { return { app: item.app } }))
+    } else {
+      root.switchWorkspace(action.target)
+    }
   }
 
   // The Item menu's pin rows in Sections mode, as menu rows of `group`.
@@ -606,13 +636,6 @@ Item {
     return (item.app && item.app.name) || item.appId
   }
 
-  // The Item's own App id for Pin/Unpin (docs/SPEC.md "Input"): a Pin's
-  // own id directly, or a Window Item's resolved App id — DockModel.menuFor
-  // already reports canPin false whenever a Window Item has none.
-  function menuAppId(item) {
-    return item.kind === "pin" ? item.appId : (item.app ? item.app.id : null)
-  }
-
   // Peek (previewPeek): hovering a preview thumbnail focuses its Window to
   // show it, and leaving puts things back. The first peek saves the
   // focused Window and each monitor's workspace in a state file; peekRestore
@@ -650,16 +673,6 @@ Item {
 
   function peekCommit() {
     root.peekRun(DockHyprland.peekCommit())
-  }
-
-  // Previews off: a click on a Group Item focuses the Window after the
-  // Active one, wrapping round.
-  function focusNextInGroup(item) {
-    var windows = item.windows || []
-    var at = -1
-    for (let i = 0; i < windows.length; i++) if (windows[i].active) at = i
-    var next = windows[(at + 1) % windows.length]
-    if (next) root.focusWindow(next.id)
   }
 
   function windowTooltipText(item) {
@@ -2276,7 +2289,7 @@ Item {
           if (row.item) {
             if (!it.modelData || !it.modelData.kind) continue
             r.kind = it.modelData.kind
-            r.appId = root.menuAppId(it.modelData) || ""
+            r.appId = DockModel.appIdOf(it.modelData) || ""
             r.count = it.modelData.count || 1
           } else {
             // A Section's label or split (Sections mode).
@@ -2663,7 +2676,7 @@ Item {
           // to it; a drag-out has no slot to settle into.
           if (decision.action === "unpin") {
             dragGhost.visible = false
-            root.unpinFromDrag(root.menuAppId(item))
+            root.unpinFromDrag(DockModel.appIdOf(item))
           } else {
             let slot = decision.action === "reorder" ? decision.index : from
             let start = DockInteraction.landingStart(dockRow.offsets, from, slot)
@@ -2700,14 +2713,18 @@ Item {
                 readonly property var along: dockRow.offsets[sectionLabel.index] ? dockRow.offsets[sectionLabel.index].length : 0
                 vertical: dockRow.vertical
                 length: sectionLabel.along
+                lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.index] || {}, dockRow.iconSize)
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
+                cornerRadius: Style.cornerRadius
+                fontFamily: Style.font.family
                 text: sectionLabel.section ? sectionLabel.section.label : ""
                 active: !!sectionLabel.section && sectionLabel.section.active
                 running: !!sectionLabel.section && sectionLabel.section.running
                 foreground: root.colForeground
                 accent: root.colAccent
-                onClicked: root.sectionLabelClick(sectionLabel.section, rowFeed.itemsOf(sectionLabel.section.key))
+                // The row can go between the press and the release, taking its Section with it.
+                onClicked: if (sectionLabel.section) root.sectionLabelClick(sectionLabel.section, rowFeed.itemsOf(sectionLabel.section.key))
               }
             }
 
@@ -2797,7 +2814,8 @@ Item {
                 // A Group Item (groupWindows, docs/SPEC.md "Grouping") shows the
                 // edges of the Windows stacked behind its icon, as Windows does.
                 Repeater {
-                  model: Math.min(dockItem.modelData.count || 1, 3) - 1
+                  // A shelf Pin's Windows are only counted by its dots.
+                  model: dockItem.isPin ? 0 : Math.min(dockItem.modelData.count || 1, 3) - 1
 
                   Item {
                     id: copy
@@ -2874,7 +2892,7 @@ Item {
                   // has already turned a special workspace's "special:" IPC
                   // name into its own name.
                   Rectangle {
-                    visible: root.taskbar.showWorkspaceBadge && (dockItem.modelData.badge || "").length > 0
+                    visible: root.taskbar.showWorkspaceBadge && !rowFeed.sectionsMode && (dockItem.modelData.badge || "").length > 0
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     radius: height / 2
@@ -2968,27 +2986,10 @@ Item {
                       // a new instance (docs/SPEC.md "Input"); launchApp is
                       // already a no-op when there's no App to launch.
                       if (mouse.button === Qt.MiddleButton) {
-                        if (rowFeed.sectionsMode) root.launchFromSection(dockItem.modelData.app)
-                        else root.launchApp(dockItem.modelData.app)
+                        root.launchFrom(dockItem.section, dockItem.modelData.app)
                         return
                       }
-                      if (rowFeed.sectionsMode) {
-                        root.sectionItemClick(dockItem.modelData, dockItem.section)
-                        return
-                      }
-                      if (dockItem.isPin) {
-                        root.launchApp(dockItem.modelData.app)
-                        return
-                      }
-                      // A Group Item with a preview to pick from does nothing on
-                      // click, as on Windows (docs/SPEC.md "Grouping"); without
-                      // previews the click steps through the group's Windows.
-                      if (dockItem.modelData.count > 1) {
-                        if (!root.taskbar.showPreviews) root.focusNextInGroup(dockItem.modelData)
-                        return
-                      }
-                      if (dockItem.active) return
-                      root.focusWindow(dockItem.modelData.window.id)
+                      root.itemClick(dockItem.modelData, dockItem.section)
                     }
                   }
 
@@ -4030,7 +4031,9 @@ Item {
           var item = contextMenu.menuItem
           if (!item) return []
           var menu = DockModel.menuFor(item)
-          var appId = root.menuAppId(item)
+          var appId = DockModel.appIdOf(item)
+          // Read now: the menu clears it on closing, which a row's trigger may follow.
+          var section = contextMenu.menuSection
           // A Pin with no Windows, as in Windows 11: the App's own actions,
           // then a row with its icon and name that starts it, then
           // "Unpin from taskbar".
@@ -4042,7 +4045,7 @@ Item {
                 label: pinActions[a].name,
                 enabled: true,
                 group: 0,
-                trigger: (function (action) { return function () { action.execute() } })(pinActions[a]),
+                trigger: (function (action) { return function () { root.launchFrom(section, item.app, function () { action.execute() }) } })(pinActions[a]),
               })
             }
             if (item.app) {
@@ -4051,11 +4054,11 @@ Item {
                 icon: item.app.icon,
                 enabled: true,
                 group: 1,
-                trigger: function () { root.launchApp(item.app) },
+                trigger: function () { root.launchFrom(section, item.app) },
               })
             }
-            if (contextMenu.menuSection) {
-              pinRows = pinRows.concat(root.sectionPinRows(item, contextMenu.menuSection, contextMenu.menuMerged, 1))
+            if (section) {
+              pinRows = pinRows.concat(root.sectionPinRows(item, section, contextMenu.menuMerged, 1))
               return pinRows
             }
             pinRows.push({
@@ -4074,7 +4077,7 @@ Item {
               label: appActions[i].name,
               enabled: true,
               group: 0,
-              trigger: (function (action) { return function () { action.execute() } })(appActions[i]),
+              trigger: (function (action) { return function () { root.launchFrom(section, item.app, function () { action.execute() }) } })(appActions[i]),
             })
           }
           if (item.kind === "window" && !(item.count > 1)) {
@@ -4098,10 +4101,10 @@ Item {
               icon: item.app.icon,
               enabled: menu.canLaunch,
               group: 2,
-              trigger: function () { root.launchApp(item.app) },
+              trigger: function () { root.launchFrom(section, item.app) },
             })
-            if (contextMenu.menuSection) {
-              list = list.concat(root.sectionPinRows(item, contextMenu.menuSection, contextMenu.menuMerged, 2))
+            if (section) {
+              list = list.concat(root.sectionPinRows(item, section, contextMenu.menuMerged, 2))
             } else {
               list.push({
                 label: menu.pinned ? "Unpin from taskbar" : "Pin to taskbar",

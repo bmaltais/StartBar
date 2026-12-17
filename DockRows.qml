@@ -26,7 +26,8 @@ Scope {
   property var resolveAppById: null
 
   readonly property var monitor: feed.screen ? Hyprland.monitorFor(feed.screen) : null
-  readonly property int activeId: feed.monitor && feed.monitor.activeWorkspace ? feed.monitor.activeWorkspace.id : 0
+  // Only Sections care which workspace this monitor shows: a classic Dock must not rebuild on every switch.
+  readonly property int activeId: feed.sectionsMode && feed.monitor && feed.monitor.activeWorkspace ? feed.monitor.activeWorkspace.id : 0
   readonly property var names: {
     var out = []
     var values = feed.sectionsMode ? Hyprland.workspaces.values : []
@@ -83,10 +84,19 @@ Scope {
     onLoadFailed: feed.schedule()
   }
 
-  function schedule() { Qt.callLater(feed.rebuild) }
+  // Sections wait a turn, so the many inputs that change together (Windows, Pins, the files) make one rebuild. Classic
+  // rows are today's Items as they come, so they are synced at once: a drop must not show the old order for a frame.
+  function schedule() {
+    if (feed.sectionsMode) Qt.callLater(feed.rebuild)
+  }
 
-  onSectionsModeChanged: feed.schedule()
-  onItemsChanged: feed.schedule()
+  function request() {
+    if (feed.sectionsMode) feed.schedule()
+    else feed.rebuild()
+  }
+
+  onSectionsModeChanged: feed.request()
+  onItemsChanged: feed.request()
   onPinsChanged: feed.schedule()
   onWorkspacePinsChanged: feed.schedule()
   onGroupedChanged: feed.schedule()
@@ -96,7 +106,7 @@ Scope {
     if (feed.sectionsMode && Feed.hasShowDesktop(feed.windows)) showDesktopFile.reload()
     feed.schedule()
   }
-  Component.onCompleted: feed.schedule()
+  Component.onCompleted: feed.request()
 
   // The Items of Section `key`, for a click on its label.
   function itemsOf(key) {
@@ -124,6 +134,8 @@ Scope {
         resolveAppById: feed.resolveAppById,
       })
       // An active-workspace change flips no Item, so Sections have a signature of their own.
+      // Omarchy's guest map can change with nothing else drawn differently, and a menu reads it.
+      feed.merged = built.merged
       next = "s" + Feed.signature(built.sections, built.rows)
       if (next === feed.signature) return
       feed.signature = next
@@ -132,7 +144,6 @@ Scope {
       feed.signature = "c"
     }
     var described = Feed.describe(built.sections, built.rows)
-    feed.merged = built.merged || {}
     feed.sections = built.sections
     feed.rows = built.rows
     feed.info = described.info

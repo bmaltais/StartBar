@@ -2,39 +2,46 @@
 // and 12). No Quickshell or QML imports, so the same file loads as a JS import inside the shell and via `require`
 // (test/qmlimport.js) under Node. Service.qml runs what these return.
 
+.import "DockModel.js" as DockModel
 .import "DockSections.js" as Sections
 .import "HyprlandScript.js" as Script
 
 // A launch from a Section or a workspace set is not moved to a workspace of its own by `newWindowWorkspace`
-// (design amendment C): Windows opening this long after one are left where they open.
-var LAUNCH_EXEMPT_MS = 4000;
+// (design amendment C): the first Window of that App to open within this long is left where it opens.
+var LAUNCH_EXEMPT_MS = 15000;
 
-function windowsOf(item) {
-  if (item.windows && item.windows.length > 0) return item.windows;
-  return item.window ? [item.window] : [];
+// The launches waiting for their App's first Window, as { "app:<appId>": expiry (ms) }. `exempt` returns the map with `appId`
+// added (expired entries dropped); `takeExemption` says whether a Window of `appId` opening at `now` is exempt, and
+// the map without that entry. Neither changes the map passed in.
+function exempt(map, appId, now) {
+  var next = {};
+  for (var id in map || {}) if (map[id] > now) next[id] = map[id];
+  if (typeof appId === "string" && appId.length > 0) next["app:" + appId] = now + LAUNCH_EXEMPT_MS;
+  return next;
 }
 
-// The Window after the Active one in `windows`, wrapping round; the first when none is active.
-function nextWindow(windows) {
-  var at = -1;
-  for (var i = 0; i < windows.length; i++) if (windows[i].active) at = i;
-  return windows[(at + 1) % windows.length];
+function takeExemption(map, appId, now) {
+  var live = exempt(map, null, now);
+  var key = "app:" + appId;
+  if (typeof appId !== "string" || !Object.prototype.hasOwnProperty.call(live, key)) return { exempt: false, map: live };
+  delete live[key];
+  return { exempt: true, map: live };
 }
 
 // A left click on an Item row of a Section. `item` is the row's Item, `section` its summary ({ kind, id }),
 // `showPreviews` the setting. Returns one of
 //   { type: "none" }
 //   { type: "focus", address }   focus that Window (switching workspace as a click does)
-//   { type: "launch", workspace } start the Item's App; `workspace` is the id to switch to first, or null
+//   { type: "launch", workspace } start the Item's App; `workspace` is the selector to switch to first (launchTarget), or null
 function itemClick(item, section, showPreviews) {
-  var windows = windowsOf(item);
+  var windows = DockModel.windowsOf(item);
   if (item.kind === "pin" && windows.length === 0) {
     // A workspace Pin with no Window there goes to its workspace, then starts; a shelf Pin starts here.
-    return { type: "launch", workspace: section && section.kind === "workspace" && section.id > 0 ? section.id : null };
+    return { type: "launch", workspace: launchTarget(section) };
   }
   // A shelf Pin's Windows are those on this monitor's active workspace: focus, again the next.
-  if (item.kind === "pin") return { type: "focus", address: nextWindow(windows).id };
-  if (item.count > 1) return showPreviews ? { type: "none" } : { type: "focus", address: nextWindow(windows).id };
+  if (item.kind === "pin") return { type: "focus", address: DockModel.nextWindow(windows).id };
+  if (item.count > 1) return showPreviews ? { type: "none" } : { type: "focus", address: DockModel.nextWindow(windows).id };
   if (item.active) return { type: "none" };
   return { type: "focus", address: item.window.id };
 }
@@ -51,18 +58,27 @@ function labelClick(section, items) {
   return { type: "workspace", target: target, launch: launch };
 }
 
+// What a launch from `section` switches to first: its numbered workspace's id as a selector, null for the shelf, the
+// scratchpad, a named workspace and no Section (classic mode).
+function launchTarget(section) {
+  return section && section.kind === "workspace" && section.id > 0 ? String(section.id) : null;
+}
+
+// A workspace name Hyprland's `workspace` selector may carry (digits make an id).
+var NAME = /^[A-Za-z0-9 _.-]+$/;
+
 // What Hyprland's `workspace` selector takes for a Section: its id, or `name:<name>` for a named workspace; null
 // for the shelf and the scratchpad, and for a name with characters a selector should not carry.
 function workspaceTarget(section) {
   if (!section || section.kind !== "workspace" || typeof section.id !== "number") return null;
   if (section.id > 0) return String(section.id);
   var name = String(section.name || section.label || "");
-  return /^[A-Za-z0-9 _.-]+$/.test(name) ? "name:" + name : null;
+  return NAME.test(name) ? "name:" + name : null;
 }
 
 // The command that makes `target` (a workspace selector from workspaceTarget) the one this monitor shows. The pointer stays.
 function switchWorkspace(target) {
-  if (typeof target !== "string" || !/^(name:)?[A-Za-z0-9 _.-]+$/.test(target)) return null;
+  if (typeof target !== "string" || !NAME.test(target.indexOf("name:") === 0 ? target.slice(5) : target)) return null;
   var script = "ws=\"$1\"; " + Script.NO_WARPS
     + "hyprctl dispatch \"hl.dsp.focus({ workspace = \\\"$ws\\\" })\" >/dev/null; " + Script.WARPS_BACK;
   return Script.argv(script, target);
@@ -72,7 +88,7 @@ function switchWorkspace(target) {
 // under its pin key), "Pin to shelf", and Unpin while the App is pinned anywhere. Each is { label, glyph?, intent }
 // for `dockSettings.apply`. `pinned` is every App id pinned in either home (DockConfig's allPins), `merged` Omarchy's guest map.
 function pinRows(item, section, pinned, merged) {
-  var appId = item.kind === "pin" ? item.appId : item.app ? item.app.id : null;
+  var appId = DockModel.appIdOf(item);
   if (!appId || (item.kind === "window" && !item.pinnable)) return [];
   var rows = [];
   if (item.kind === "window" && section && section.kind === "workspace" && section.id > 0 && item.home !== "workspace") {
@@ -85,7 +101,8 @@ function pinRows(item, section, pinned, merged) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    LAUNCH_EXEMPT_MS: LAUNCH_EXEMPT_MS, itemClick: itemClick, labelClick: labelClick, workspaceTarget: workspaceTarget,
-    switchWorkspace: switchWorkspace, pinRows: pinRows,
+    LAUNCH_EXEMPT_MS: LAUNCH_EXEMPT_MS, exempt: exempt, takeExemption: takeExemption, itemClick: itemClick,
+    labelClick: labelClick, launchTarget: launchTarget, workspaceTarget: workspaceTarget, switchWorkspace: switchWorkspace,
+    pinRows: pinRows,
   };
 }

@@ -7,6 +7,7 @@
 // changed (an active-workspace change flips no Item, so the Items' own signature cannot say).
 
 .import "DockSections.js" as Sections
+.import "HyprlandScript.js" as Script
 
 // Omarchy's files and Show desktop's, in the environment they are named by: { XDG_STATE_HOME, HOME, XDG_RUNTIME_DIR,
 // HYPRLAND_INSTANCE_SIGNATURE } (as Quickshell.env gives them).
@@ -20,20 +21,16 @@ function paths(env) {
   };
 }
 
-function bare(address) {
-  var text = String(address || "");
-  return text.indexOf("0x") === 0 ? text.slice(2) : text;
-}
-
 // Show desktop's state file (HiddenWindows.js: the focused Window's address, then `addr ws fl x y w h mon` rows) as
-// { bare address: workspace id }.
+// { address (as Script.normalizedAddress writes it, "0x...") : workspace id }.
 function parseShowDesktop(text) {
   var origins = {};
   var lines = String(text || "").split("\n");
   for (var i = 1; i < lines.length; i++) {
     var fields = lines[i].trim().split(/\s+/);
     var id = Sections.idOf(fields[1]);
-    if (fields[0] && id !== null) origins[bare(fields[0])] = id;
+    var address = Script.normalizedAddress(fields[0]);
+    if (address && id !== null) origins[address] = id;
   }
   return origins;
 }
@@ -50,8 +47,9 @@ function origins(windows, showDesktopText) {
   var out = {};
   for (var i = 0; i < windows.length; i++) {
     var window = windows[i];
+    var address = Script.normalizedAddress(window.id);
     if (window.minimizedFrom) out[window.id] = window.minimizedFrom;
-    else if (saved[bare(window.id)]) out[window.id] = saved[bare(window.id)];
+    else if (address && saved[address]) out[window.id] = saved[address];
   }
   return out;
 }
@@ -73,6 +71,17 @@ function classicRows(items) {
   return { sections: [], rows: rows };
 }
 
+// `resolveApp` remembering each Window class's App, for one rebuild: Sections ask for every Window's App (and a shelf
+// Pin for each Window again), and the shell's own lookup scans every installed App each time.
+function memoizeApps(resolveApp) {
+  var known = {};
+  return function (window) {
+    var key = "class:" + window.class;
+    if (!Object.prototype.hasOwnProperty.call(known, key)) known[key] = resolveApp(window);
+    return known[key];
+  };
+}
+
 // The Rows of one Dock in Sections mode, unfolded. `input`: { windows, monitor (name), blocksText, mergedText,
 // showDesktopText, activeId, names ([{ id, name }]), pins (the shelf), workspacePins, grouped, resolveApp, resolveAppById }.
 function sectionRows(input) {
@@ -86,7 +95,7 @@ function sectionRows(input) {
     workspaceNames: workspaceNames(input.names),
     pins: input.pins,
     workspacePins: input.workspacePins,
-    resolveApp: input.resolveApp,
+    resolveApp: memoizeApps(input.resolveApp),
     resolveAppById: input.resolveAppById,
     grouped: !!input.grouped,
   });
@@ -115,7 +124,11 @@ function describe(sections, rows) {
     var row = rows[i];
     var section = byKey[row.section] || null;
     info[row.key] = { kind: row.kind, item: row.item || null, items: row.items || [], section: section };
-    slotRows.push({ key: row.key, kind: row.kind, count: row.kind === "label" ? Math.max(1, section ? section.label.length : 1) : row.count });
+    // A label after another Section's rows starts with a gap (DockGeometry.labelLead).
+    slotRows.push({
+      key: row.key, kind: row.kind, count: row.kind === "label" ? Math.max(1, section ? section.label.length : 1) : row.count,
+      gap: row.kind === "label" && i > 0,
+    });
     if (row.item) items.push(row.item);
   }
   return { info: info, slotRows: slotRows, items: items };
@@ -134,7 +147,7 @@ function signature(sections, rows) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     GUEST_MARK: GUEST_MARK, paths: paths, parseShowDesktop: parseShowDesktop, hasShowDesktop: hasShowDesktop, origins: origins,
-    workspaceNames: workspaceNames, classicRows: classicRows, sectionRows: sectionRows, labelText: labelText, describe: describe,
+    memoizeApps: memoizeApps, workspaceNames: workspaceNames, classicRows: classicRows, sectionRows: sectionRows, labelText: labelText, describe: describe,
     signature: signature,
   };
 }

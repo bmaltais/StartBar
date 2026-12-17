@@ -133,6 +133,26 @@ test("Show desktop and minimized Windows stay in the Section they came from; the
   assert.equal(sections[3].active, false);
 });
 
+test("a hidden Window is on the monitor whose block holds the workspace it came from, not the special workspace's monitor", () => {
+  const blocks = { "DVI-I-1": 15, "HDMI-A-1": 13 };
+  const mine = win("foot", -98, { workspace: "special:minimized", monitor: "HDMI-A-1" });
+  const theirs = win("firefox", -98, { workspace: "special:showdesktop1", monitor: "DVI-I-1" });
+  const origins = { [mine.id]: 153, [theirs.id]: 133 };
+  const here = S.buildSections([mine, theirs], ctx({ blocks, origins }));
+  assert.deepEqual(keys(here), ["ws:151", "ws:153"]);
+  assert.deepEqual(here.find((s) => s.key === "ws:153").items.map((i) => i.app.id), ["foot"]);
+  const there = S.buildSections([mine, theirs], ctx({ monitor: "HDMI-A-1", blocks, activeId: 131, origins }));
+  assert.deepEqual(keys(there), ["ws:131", "ws:133"]);
+  assert.deepEqual(there.find((s) => s.key === "ws:133").items.map((i) => i.app.id), ["firefox"]);
+});
+
+test("a hidden Window whose origin no block holds stays with the monitor of its own workspace", () => {
+  const stray = win("foot", -98, { workspace: "special:minimized", monitor: "DVI-I-1" });
+  const sections = S.buildSections([stray], ctx({ origins: { [stray.id]: 5 } }));
+  assert.deepEqual(sections.find((s) => s.key === "ws:5").items.map((i) => i.app.id), ["foot"]);
+  assert.deepEqual(keys(S.buildSections([stray], ctx({ monitor: "HDMI-A-1", blocks: { "HDMI-A-1": 13 }, activeId: 131, origins: { [stray.id]: 5 } }))), ["ws:131"]);
+});
+
 test("special means a name starting special:, not a negative id: a named workspace gets a Section after the numbered ones", () => {
   const named = win("foot", -1337, { workspace: "notes" });
   const sections = S.buildSections([named, win("firefox", 160)], ctx({ activeId: 151 }));

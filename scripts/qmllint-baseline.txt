@@ -2,7 +2,6 @@ IconResolver.qml	confusing-expression-statement	Expression statement has no obvi
 MonitorPicker.qml	import	Failed to import qs.Commons. Are your import paths set up properly?
 MonitorPicker.qml	import	Warnings occurred while importing module "qs.Commons":
 MonitorPicker.qml	unqualified	Style
-SectionLabel.qml	unqualified	Style
 Service.qml	import	Failed to import qs.Ui. Are your import paths set up properly?
 Service.qml	import	PanelToolTip was not found. Did you add all imports and dependencies?
 Service.qml	import	Warnings occurred while importing module "qs.Ui":

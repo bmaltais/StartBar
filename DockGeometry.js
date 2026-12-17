@@ -64,8 +64,9 @@ function reserves(e, start, clock) {
 //
 // The Dock's row is a list of rows (slots) of different lengths along the bar:
 // an Item, a workspace label, a folded stack of icons or a thin split. A row is
-// { key, kind: "item" | "label" | "stack" | "split", count }: `count` is the
-// number of icons in a stack (1-3) or the characters of a label. `extra` is
+// { key, kind: "item" | "label" | "stack" | "split", count, gap }: `count` is the
+// number of icons in a stack (1-3) or the characters of a label; a label with
+// `gap` starts with a gap from the Section before it. `extra` is
 // what an Item takes along the bar besides its icon (`slotExtra`); `vertical`
 // is true for a column of rows. Fit and drag both work from these lengths and
 // the offsets they make, never from `index * step`.
@@ -82,6 +83,10 @@ var STACK_MAX = 3;
 var LABEL_GLYPH = 0.3;
 var LABEL_LINE = 0.5;
 var LABEL_PAD = 8;
+// A label that follows another Section is set apart from it by a gap of SECTION_GAP of the icon size, so it reads
+// as the start of the next Section and not as the end of the last (a row carries `gap: true`; the gap is the first
+// part of the label's own slot, `labelLead`).
+var SECTION_GAP = 0.5;
 // A split is a 1 px divider with 4 px either side.
 var SPLIT_LENGTH = 9;
 
@@ -93,12 +98,16 @@ function stackStep(icon) {
   return Math.round(stackSmall(icon) * STACK_OFFSET);
 }
 
+function labelLead(row, icon) {
+  return row.gap ? Math.round(icon * SECTION_GAP) : 0;
+}
+
 // How long a row is along the bar. An Item is its icon plus `extra`, exactly
 // what the uniform row used (`iconSize + pad`, or the slot height in a column).
 function slotLength(row, icon, extra, vertical) {
   var n = Math.max(1, Math.floor(row.count || 1));
   if (row.kind === "stack") return stackSmall(icon) + stackStep(icon) * (Math.min(n, STACK_MAX) - 1);
-  if (row.kind === "label") return LABEL_PAD + (vertical ? Math.round(icon * LABEL_LINE) : n * Math.round(icon * LABEL_GLYPH));
+  if (row.kind === "label") return labelLead(row, icon) + LABEL_PAD + (vertical ? Math.round(icon * LABEL_LINE) : n * Math.round(icon * LABEL_GLYPH));
   if (row.kind === "split") return SPLIT_LENGTH;
   return icon + extra;
 }
@@ -248,6 +257,7 @@ if (typeof module !== "undefined" && module.exports) {
     iconSize: iconSize,
     slotExtra: slotExtra,
     slotLength: slotLength,
+    labelLead: labelLead,
     slotOffsets: slotOffsets,
     itemRows: itemRows,
     layout: layout,
