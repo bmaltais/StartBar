@@ -34,6 +34,7 @@ import "PopupDismiss.js" as PopupDismiss
 import "DockSectionActions.js" as DockSectionActions
 import "DockFold.js" as DockFold
 import "DockSectionDrag.js" as DockSectionDrag
+import "DockLabelDrag.js" as DockLabelDrag
 
 Item {
   id: root
@@ -210,6 +211,11 @@ Item {
       Quickshell.execDetached(DockHyprland.followMouse(on))
     }
 
+    // Whether `intent` has anything to write: a false from apply() is a failure only if it does.
+    function changes(intent) {
+      return DockConfig.intentChanges(dockSettings.pendingEntry !== null ? dockSettings.pendingEntry : dockSettings.rawEntry, intent)
+    }
+
     function apply(intent) {
       if (!root.shell || typeof root.shell.updateEntryInline !== "function") return false
       var base = dockSettings.pendingEntry !== null ? dockSettings.pendingEntry : dockSettings.rawEntry
@@ -218,7 +224,7 @@ Item {
       var written = root.shell.updateEntryInline(dockSettings.pluginId, next)
       if (!written) dockSettings.pendingEntry = null
       // A drop shows where its Pin went now, not once the file has been read back.
-      else if (intent.type === "pinAppTo") dockSettings.showPins(next)
+      else if (intent.type === "pinAppTo" || intent.type === "rotateWorkspacePins") dockSettings.showPins(next)
       return written
     }
 
@@ -544,14 +550,14 @@ Item {
 
   // Left click on an Item (`section` is null in classic mode).
   function itemClick(item, section) {
-    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews)
+    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews, reorder.busy)
     if (action.type === "focus") root.focusWindow(action.address)
     else if (action.type === "launch") root.launchFrom(section, item.app)
   }
 
   // Left click on a Section's label.
   function sectionLabelClick(section, items) {
-    var action = DockSectionActions.labelClick(section, items)
+    var action = DockSectionActions.labelClick(section, items, reorder.busy)
     if (action.type !== "workspace") return
     if (action.launch.length > 0) {
       root.launchAfterSwitch(action.target, action.launch.map(function (item) { return { app: item.app } }))
@@ -630,6 +636,34 @@ Item {
     if (!command) return
     root.moveRoutes = plan.routes
     Quickshell.execDetached(command)
+  }
+
+  // A label dropped on another place (docs/SPEC.md "Workspace Sections"): ReorderRunner.qml reads Hyprland, renumbers the
+  // workspaces, and only when that went through do the Pins follow them. It holds every Dock's rows until the new order
+  // has settled (`reorder.busy`). What it has to tell the user is shown for a few seconds as a tooltip on the Dock the
+  // label came from, the way a Dock already explains a missing Pin: nothing new on screen, and it goes by itself.
+  property string noteText: ""
+  property string noteScreen: ""
+
+  Timer {
+    id: noteTimer
+    interval: 4500
+    onTriggered: root.noteText = ""
+  }
+
+  function say(text) {
+    root.noteText = text
+    noteTimer.restart()
+  }
+
+  ReorderRunner {
+    id: reorder
+    onPins: function (path) {
+      var intent = { type: "rotateWorkspacePins", path: path }
+      // Not written when there is no Pin on those workspaces: that is not a failure.
+      if (dockSettings.changes(intent) && !dockSettings.apply(intent)) root.say("Workspaces were reordered, but their Pins could not be saved")
+    }
+    onNotice: function (text) { root.say(text) }
   }
 
   // Drag out of the Dock, for an Item whose App is pinned (docs/SPEC.md
@@ -2572,13 +2606,21 @@ Item {
         resolveAppById: root.resolveAppById
         fold: !!root.taskbar.foldSections
         // A drag keeps the rows as they are (DockRows.qml).
-        frozen: root.dragInProgress && rowFeed.sectionsMode
+        frozen: (root.dragInProgress || reorder.busy) && rowFeed.sectionsMode
         fits: function (rows) { return DockGeometry.fitsAt(dockRow.fitOpts, rows, dockRow.iconSize) }
         // A Section opened by hover holds the Dock up, with the pointer on it or not (DockFold.js).
         onOpenedChanged: revealState.set("stack", rowFeed.opened)
         // The Section opening takes its start where the pointer found it, before its rows change places.
         onOpening: function (key) { dockRow.holdFrom(key) }
         onReleasing: dockRow.release()
+      }
+
+      // After a reorder the Sections have other ids: the Dock draws them folded again (same turn as the rows being let go).
+      Connections {
+        target: reorder
+        function onBusyChanged() {
+          if (!reorder.busy && reorder.reordered) rowFeed.refold()
+        }
       }
 
       // A row of Items, or a column of them on a side Dock. A Grid so one
@@ -2727,6 +2769,11 @@ Item {
         Connections {
           target: rowFeed
           function onSlotIndexChanged() {
+            // The reorder went through and the Dock drew the new order: the lifted rows are in their places.
+            if (dockRow.lift && !dockRow.liftLive && reorder.reordered) {
+              dockRow.clearLift()
+              return
+            }
             if (!dockRow.dragKey) return
             var from = rowFeed.slotOf(dockRow.dragKey)
             // The dragged row is gone from the rows: its delegate goes too, and nothing could drop it.
@@ -2744,6 +2791,10 @@ Item {
         // space — the same space dragGhost.x/y are set in, since both are
         // children of it (see dragGhost below).
         function updateDragPreview() {
+          if (dockRow.liftLive) {
+            dockRow.updateLift()
+            return
+          }
           if (!dockRow.dragKey) return
           var f = DockInteraction.onAxis(dockRow.vertical, dockRow.ghostCenter(), dockRow.rect())
           dockRow.drag = DockInteraction.dragMove(dockRow.drag, f.ghost, f.row,
@@ -2780,8 +2831,9 @@ Item {
         // shelf pins the App there and takes its Windows along
         // (DockSectionDrag.plan, root.dropInSections), not placeItem.
         function finishDrag(item) {
-          // The rows changed under the drag and the dragged row is no longer in its slot: a drop would act on another row.
-          if (!DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
+          // The rows changed under the drag and the dragged row is no longer in its slot, or a workspace reorder is
+          // running and the rows still carry the old ids: a drop would act on another row, or another workspace.
+          if (reorder.busy || !DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
             dockRow.cancelDrag()
             return
           }
@@ -2831,14 +2883,139 @@ Item {
           Qt.callLater(function () { dockRow.dropping = false })
         }
 
-        // A drag that did not end in a drop (the grab was cancelled, or the dragged row went from the Dock): nothing is
-        // pinned, moved or reordered, and the ghost goes.
+        // A drag or a lift that did not end in a drop (the grab was cancelled, or the dragged row or its delegate went from
+        // the Dock): nothing is pinned, moved or reordered, and the ghost goes. The one way out of either.
         function cancelDrag() {
+          if (dockRow.liftLive) {
+            dockRow.cancelLift()
+            return
+          }
           dockRow.endDrag()
           settle.stop()
           dockRow.settlingKey = ""
           dragGhost.visible = false
           dragGhost.scale = 1
+        }
+
+        // Dragging a Section's label (DockLabelDrag.js): `liftPlan` is what the press found, `lift` where the pointer has
+        // taken it (or where it rests after the release), `liftLive` while the pointer holds it. The rows of the Section
+        // follow the pointer and the Sections it passes step aside (DragShift); a release on a valid place hands the path to
+        // `reorder`, any other release puts everything back.
+        property var liftPlan: null
+        // The label that holds the pointer's grab, for as long as `liftLive`.
+        property var liftLabel: null
+        property var lift: null
+        property bool liftLive: false
+        // Where the press took the label, from its origin, in the Dock panel's pixels.
+        property real grabX: 0
+        property real grabY: 0
+
+        // The press on a label (its own pixels x, y): whether this label can be lifted at all.
+        function beginLift(label, sectionKey, x, y) {
+          dockRow.liftPlan = null
+          dockRow.liftLabel = null
+          if (!rowFeed.sectionsMode || reorder.busy || dockRow.dragKey !== "" || dockRow.liftLive) return false
+          var origin = label.mapToItem(dockRow.parent, 0, 0)
+          var press = label.mapToItem(dockRow.parent, x, y)
+          dockRow.grabX = press.x - origin.x
+          dockRow.grabY = press.y - origin.y
+          dragProbe.x = origin.x
+          dragProbe.y = origin.y
+          dockRow.liftPlan = DockLabelDrag.begin({
+            rows: rowFeed.rows, sections: rowFeed.sections, offsets: dockRow.offsets, spacing: dockRow.spacing,
+            key: sectionKey, grab: dockRow.vertical ? dockRow.grabY : dockRow.grabX,
+          })
+          dockRow.liftLabel = label
+          return dockRow.liftPlan !== null
+        }
+
+        function startLift() {
+          if (!dockRow.liftPlan) return
+          root.dragInProgress = true
+          revealState.set("drag", true)
+          // A Section the pointer was resting on must not open under the lifted rows.
+          rowFeed.dispatch({ type: "hover", key: "", x: 0, y: 0 })
+          dockRow.liftLive = true
+          dockRow.updateLift()
+        }
+
+        function updateLift() {
+          var pointer = { x: dragProbe.x + dockRow.grabX, y: dragProbe.y + dockRow.grabY }
+          var f = DockInteraction.onAxis(dockRow.vertical, pointer, dockRow.rect())
+          var along = (dockRow.vertical ? dragProbe.y - dockRow.y : dragProbe.x - dockRow.x) - dockRow.liftPlan.start
+          dockRow.lift = DockLabelDrag.move(dockRow.liftPlan, { raw: along, outside: DockInteraction.isOutsideRow(f.ghost, f.row, dockRow.iconSize) })
+        }
+
+        // The rows put back where they were, as they were.
+        function liftHome() {
+          if (dockRow.liftPlan) dockRow.lift = DockLabelDrag.move(dockRow.liftPlan, { raw: 0, outside: false })
+          liftClear.restart()
+        }
+
+        // The lifted rows are where they belong now (or have been put back): nothing is shifted any more, at once.
+        function clearLift() {
+          liftClear.stop()
+          dockRow.dropping = true
+          dockRow.liftLive = false
+          dockRow.lift = null
+          dockRow.liftPlan = null
+          Qt.callLater(function () { dockRow.dropping = false })
+        }
+
+        // The label is let go. The rows stay held while the reorder runs (`reorder.busy`), the lifted ones resting where they
+        // land; a cancel puts them back at once.
+        function finishLift() {
+          if (!dockRow.liftLive) return
+          var action = DockLabelDrag.drop(dockRow.liftPlan, dockRow.lift)
+          dockRow.liftLive = false
+          if (action.kind === "reorder") {
+            dockRow.lift = Object.assign({}, dockRow.lift, { delta: DockLabelDrag.settledDelta(dockRow.lift, action) })
+            reorder.mergedPath = rowFeed.paths.merged
+            root.noteScreen = panel.modelData.name
+            reorder.drop(action.path)
+          } else {
+            dockRow.liftHome()
+          }
+          dockRow.endLift()
+        }
+
+        // The grab was taken from the label (a popup opened, the Dock went): nothing is reordered.
+        function cancelLift() {
+          if (!dockRow.liftLive) return
+          dockRow.liftLive = false
+          dockRow.liftHome()
+          dockRow.endLift()
+        }
+
+        function endLift() {
+          revealState.set("drag", false)
+          root.dragInProgress = false
+          dockState.refresh()
+        }
+
+        // A lifted row's opacity: dimmed while the pointer is somewhere a drop would cancel. And its stacking, above the rest.
+        function liftFade(slot) {
+          return dockRow.liftLive && dockRow.lift && !dockRow.lift.valid && DockLabelDrag.isLifted(dockRow.lift, slot) ? 0.5 : 1
+        }
+        function liftZ(slot) {
+          return DockLabelDrag.isLifted(dockRow.lift, slot) ? 10 : 0
+        }
+
+        // The reorder is over: where it changed nothing the rows go home now, where it did the Dock's new rows clear the lift
+        // as they come (onSlotIndexChanged above), and this is the fallback for a rebuild that drew the same rows.
+        Connections {
+          target: reorder
+          function onBusyChanged() {
+            if (reorder.busy || !dockRow.lift || dockRow.liftLive) return
+            if (!reorder.reordered && dockRow.liftPlan) dockRow.lift = DockLabelDrag.move(dockRow.liftPlan, { raw: 0, outside: false })
+            liftClear.restart()
+          }
+        }
+
+        Timer {
+          id: liftClear
+          interval: 500
+          onTriggered: dockRow.clearLift()
         }
 
         // The Item whose ghost is still settling into its slot, and where the
@@ -2865,7 +3042,17 @@ Item {
                 readonly property int slotAt: rowFeed.slotOf(sectionLabel.key)
                 readonly property real along: dockRow.offsets[sectionLabel.slotAt] ? dockRow.offsets[sectionLabel.slotAt].length : 0
                 sectionKey: sectionLabel.section ? sectionLabel.section.key : ""
-                transform: DragShift { slot: sectionLabel.slotAt; drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                transform: DragShift { slot: sectionLabel.slotAt; drag: dockRow.drag; lift: dockRow.lift; pointer: dockRow.liftLive; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                z: dockRow.liftZ(sectionLabel.slotAt)
+                opacity: dockRow.liftFade(sectionLabel.slotAt)
+                probe: dragProbe
+                // A press that goes on to be a drag lifts the Section and reorders the workspaces; one that does not is the click below.
+                onPressedAt: function (x, y) { sectionLabel.draggable = dockRow.beginLift(sectionLabel, sectionLabel.sectionKey, x, y) }
+                onLiftStarted: dockRow.startLift()
+                onLiftEnded: dockRow.finishLift()
+                onLiftCanceled: dockRow.cancelLift()
+                // A label that goes with its lift on (its row went, the Dock went, Sections were turned off) frees the Docks.
+                Component.onDestruction: if (dockRow.liftLive && dockRow.liftLabel === sectionLabel) Qt.callLater(dockRow.cancelDrag)
                 vertical: dockRow.vertical
                 length: sectionLabel.along
                 lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.slotAt] || {}, dockRow.iconSize)
@@ -2897,9 +3084,10 @@ Item {
                 // A split that is going keeps the length it had.
                 SlotLength { id: splitLength; slot: rowFeed.slotOf(sectionSplit.key); offsets: dockRow.offsets; leaving: sectionSplit.leaving }
                 vertical: dockRow.vertical
-                transform: DragShift { slot: rowFeed.slotOf(sectionSplit.key); drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                transform: DragShift { slot: rowFeed.slotOf(sectionSplit.key); drag: dockRow.drag; lift: dockRow.lift; pointer: dockRow.liftLive; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                z: dockRow.liftZ(rowFeed.slotOf(sectionSplit.key))
                 length: splitLength.along * splitAppear.grow
-                opacity: splitAppear.fade
+                opacity: splitAppear.fade * dockRow.liftFade(rowFeed.slotOf(sectionSplit.key))
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
                 color: root.colMuted
@@ -2923,10 +3111,11 @@ Item {
                 readonly property var section: dockStack.live ? dockStack.live.section : null
                 position: root.taskbar.position
                 vertical: dockRow.vertical
-                transform: DragShift { slot: rowFeed.slotOf(dockStack.key); drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                transform: DragShift { slot: rowFeed.slotOf(dockStack.key); drag: dockRow.drag; lift: dockRow.lift; pointer: dockRow.liftLive; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
+                z: dockRow.liftZ(rowFeed.slotOf(dockStack.key))
                 length: stackLength.along
                 grow: stackAppear.grow
-                fade: stackAppear.fade
+                fade: stackAppear.fade * dockRow.liftFade(rowFeed.slotOf(dockStack.key))
                 enabled: !dockStack.leaving
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
@@ -2986,13 +3175,16 @@ Item {
                 // A row that comes or goes as its Section opens or folds grows or shrinks along the bar (Appear.qml).
                 Appear { id: itemAppear; fresh: dockItem.fresh; leaving: dockItem.leaving }
                 enabled: !dockItem.leaving
-                opacity: (dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1) * itemAppear.fade
+                opacity: (dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1) * itemAppear.fade * dockRow.liftFade(rowFeed.slotOf(dockItem.key))
+                z: dockRow.liftZ(rowFeed.slotOf(dockItem.key))
 
                 // Rows the dragged one has passed step aside by its length, and a
                 // pressed Item shrinks a little before it is lifted.
                 transform: DragShift {
                   slot: rowFeed.slotOf(dockItem.key)
                   drag: dockRow.drag
+                  lift: dockRow.lift
+                  pointer: dockRow.liftLive
                   offsets: dockRow.offsets
                   spacing: dockRow.spacing
                   vertical: dockRow.vertical
@@ -3146,7 +3338,8 @@ Item {
 
                     onPressed: function (mouse) {
                       dockItem.wasDragged = false
-                      if (mouse.button !== Qt.LeftButton) {
+                      // Only a left press drags, and not while a workspace reorder runs (the rows carry the old ids).
+                      if (mouse.button !== Qt.LeftButton || reorder.busy) {
                         mouseArea.drag.target = null
                         return
                       }
@@ -3185,7 +3378,8 @@ Item {
                     onCanceled: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                     onClicked: function (mouse) {
-                      if (dockItem.wasDragged) return
+                      // The menu's Pin rows and a launch name Sections by the ids they had before the reorder.
+                      if (dockItem.wasDragged || reorder.busy) return
                       if (mouse.button === Qt.RightButton) {
                         // Drop any hover preview first, so the menu never shows over it.
                         previewState.dismiss()
@@ -3278,6 +3472,17 @@ Item {
         visible: false
         onXChanged: dockRow.updateDragPreview()
         onYChanged: dockRow.updateDragPreview()
+      }
+
+      // What a reorder has to say (Service.qml `noteText`): why a drop was refused, or what went wrong. Beside the row, on
+      // the side away from the screen's edge, for a few seconds.
+      PanelToolTip {
+        id: reorderNote
+        parent: dockRow
+        visible: root.noteText !== "" && root.noteScreen === panel.modelData.name && panel.shown
+        text: root.noteText
+        x: panel.edge.vertical ? (panel.edge.left ? dockRow.width + 4 : -reorderNote.width - 4) : (dockRow.width - reorderNote.width) / 2
+        y: panel.edge.vertical ? (dockRow.height - reorderNote.height) / 2 : (panel.edge.top ? dockRow.height + 4 : -reorderNote.height - 4)
       }
 
       // The drop: the ghost glides into its slot, then the Item shows again.

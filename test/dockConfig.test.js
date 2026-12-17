@@ -10,6 +10,7 @@ const {
   findPluginEntry,
   effectiveView,
   applyIntent,
+  intentChanges,
 } = require("../DockConfig.js");
 
 const effectiveSettings = (entry) => effectiveView(entry).settings;
@@ -380,4 +381,12 @@ test("rotateWorkspacePins renumbers the workspace Pins along a path", () => {
   const next = applyIntent(entry, { type: "rotateWorkspacePins", path: [154, 153, 152, 151] });
   assert.deepEqual(next.workspacePins, { 152: ["a"], 151: ["d"] });
   assert.deepEqual(next.pins, ["s"]);
+});
+
+test("intentChanges tells a write with something to write from one with nothing", () => {
+  const entry = { workspacePins: { 151: ["foot"], 152: ["btop"] } };
+  assert.equal(intentChanges(entry, { type: "rotateWorkspacePins", path: [152, 151] }), true);
+  assert.equal(intentChanges(entry, { type: "rotateWorkspacePins", path: [154, 153] }), false, "no Pin on those workspaces");
+  assert.equal(intentChanges(null, { type: "rotateWorkspacePins", path: [154, 153] }), false);
+  assert.equal(intentChanges({}, { type: "nonsense" }), false);
 });

@@ -360,6 +360,11 @@ function applyIntent(entry, intent) {
   }
   return mergeSettings(entry, patch);
 }
+// Whether `intent` would change `entry` at all: the shell's updateEntryInline answers false both for a write that failed
+// and for one with nothing to write, so a caller that wants to tell a failure apart asks this first.
+function intentChanges(entry, intent) {
+  return JSON.stringify(applyIntent(entry, intent)) !== JSON.stringify(isPlainObject(entry) ? entry : {});
+}
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     DEFAULT_ICON_SIZE: DEFAULT_ICON_SIZE,
@@ -368,6 +373,7 @@ if (typeof module !== "undefined" && module.exports) {
     findPluginEntry: findPluginEntry,
     effectiveView: effectiveView,
     applyIntent: applyIntent,
+    intentChanges: intentChanges,
     schemeColors: schemeColors,
     resolveStartIcon: resolveStartIcon,
     settingsSchema: settingsSchema,
