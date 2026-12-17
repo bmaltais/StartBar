@@ -90,6 +90,7 @@ function barMenuRows(taskbar) {
     toggle("Auto-hide", "autoHide", 2),
     toggle("Clock", "showClock", 2),
     toggle("Group windows of one app", "groupWindows", 2),
+    toggle("Group by workspace", "workspaceSections", 2),
     toggle("Workspace badge", "showWorkspaceBadge", 2),
     toggle("Transparent background", "transparent", 2),
     SETTINGS_ROW,

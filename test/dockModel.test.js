@@ -721,3 +721,17 @@ test("the Window record carries its workspace's id and monitor, for workspace Se
   assert.equal(noWorkspace.workspaceId, 7);
   assert.equal(noWorkspace.monitor, "");
 });
+
+test("a minimized Window records the workspace Omarchy's tag says it came from", () => {
+  const { windowFromToplevel, refreshItems, newItemsState } = require("../DockModel.js");
+  const top = (tags) => ({ address: "0xaa", workspace: { name: "special:minimized", id: -98 }, lastIpcObject: { class: "x", tags } });
+  assert.equal(windowFromToplevel(top(["terminal*", "omarchy-minimized-from-153"]), 0).minimizedFrom, 153);
+  assert.equal(windowFromToplevel(top(["omarchy-minimized-from-0"]), 0).minimizedFrom, null);
+  assert.equal(windowFromToplevel(top(["omarchy-minimized-from-x"]), 0).minimizedFrom, null);
+  assert.equal(windowFromToplevel(top(undefined), 0).minimizedFrom, null);
+  const next = refreshItems(newItemsState(), {
+    toplevels: [top(["omarchy-minimized-from-3"])], now: 0, pins: [], pinPlacements: [], grouped: false,
+    lookup: () => null, apps: [], byId: () => null,
+  });
+  assert.deepEqual(next.windows.map((w) => w.minimizedFrom), [3]);
+});

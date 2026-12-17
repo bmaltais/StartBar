@@ -468,6 +468,15 @@ function openedWindow(data) {
 }
 
 // The Window record buildDockItems takes, from one toplevel.
+function minimizedFrom(tags) {
+  var list = Array.isArray(tags) ? tags : [];
+  for (var i = 0; i < list.length; i++) {
+    var match = /^omarchy-minimized-from-([1-9][0-9]{0,9})$/.exec(String(list[i]));
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
 function windowFromToplevel(toplevel, openedAt) {
   var info = toplevel.lastIpcObject || {};
   var workspaceId = toplevel.workspace ? toplevel.workspace.id : info.workspace && info.workspace.id;
@@ -489,6 +498,8 @@ function windowFromToplevel(toplevel, openedAt) {
     // On one of Omarchy's window-mode (floating) workspaces, where a Window the
     // mode left tiled (a maximized one) is still one of its Windows.
     windowMode: Array.isArray(info.tags) && info.tags.indexOf("omarchy-floating-workspace") >= 0,
+    // The workspace id Omarchy's minimize tag says this Window came from (DockSections.js puts it back in that Section), or null.
+    minimizedFrom: minimizedFrom(info.tags),
   };
 }
 
@@ -603,6 +614,7 @@ function refreshItems(state, input) {
     held: held,
     titles: titles,
     handles: handles,
+    windows: windows,
   };
 }
 
