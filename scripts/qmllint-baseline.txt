@@ -1,4 +1,3 @@
-IconResolver.qml	confusing-expression-statement	Expression statement has no obvious effect.
 MonitorPicker.qml	import	Failed to import qs.Commons. Are your import paths set up properly?
 MonitorPicker.qml	import	Warnings occurred while importing module "qs.Commons":
 MonitorPicker.qml	unqualified	Style
@@ -10,54 +9,14 @@ Service.qml	incompatible-type	Cannot assign binding of type int to Edges::Flags
 Service.qml	incompatible-type	Cannot assign binding of type int to PopupAdjustment::Flags
 Service.qml	missing-property	Member "accent" not found on type "QQuickColor"
 Service.qml	missing-property	Member "background" not found on type "QQuickColor"
-Service.qml	missing-property	Member "field" not found on type (component in Service.qml)::item with type QObject
 Service.qml	missing-property	Member "foreground" not found on type "QQuickColor"
-Service.qml	missing-property	Member "key" not found on type "QQuickItem"
-Service.qml	missing-property	Member "mirrored" not found on type (component in Service.qml)::item with type QObject
-Service.qml	missing-property	Member "modelData" not found on type "QQuickItem"
 Service.qml	missing-property	Member "muted" not found on type "QQuickColor"
-Service.qml	missing-property	Member "openLabel" not found on type (component in Service.qml)::item with type QObject
 Service.qml	missing-property	Member "popups" not found on type "QQuickColor"
-Service.qml	missing-property	Member "rows" not found on type (component in Service.qml)::item with type QObject
-Service.qml	missing-property	Member "rowsTop" not found on type (component in Service.qml)::item with type QObject
 Service.qml	missing-property	Member "urgent" not found on type "QQuickColor"
-Service.qml	missing-property	Member "value" not found on type (component in Service.qml)::item with type QObject
-Service.qml	syntax	id declarations are only allowed in objects
 Service.qml	uncreatable-type	Type PanelWindow is not creatable.
 Service.qml	unqualified	Style
 Service.qml	unqualified	Util
-Service.qml	unqualified	barList
-Service.qml	unqualified	choiceEditor
-Service.qml	unqualified	choices
-Service.qml	unqualified	contextMenu
-Service.qml	unqualified	dockItem
-Service.qml	unqualified	dockRow
-Service.qml	unqualified	dockSettings
-Service.qml	unqualified	dockState
-Service.qml	unqualified	dragGhost
-Service.qml	unqualified	dragProbe
-Service.qml	unqualified	groupBlock
-Service.qml	unqualified	icon
-Service.qml	unqualified	listBox
-Service.qml	unqualified	listEditor
 Service.qml	unqualified	margins
-Service.qml	unqualified	panel
-Service.qml	unqualified	previewAnchor
-Service.qml	unqualified	previewPopup
-Service.qml	unqualified	previewState
-Service.qml	unqualified	reorder
-Service.qml	unqualified	revealState
-Service.qml	unqualified	root
-Service.qml	unqualified	rowFeed
-Service.qml	unqualified	settingsColumn
-Service.qml	unqualified	settingsWindow
-Service.qml	unqualified	settle
-Service.qml	unqualified	sliderEditor
-Service.qml	unqualified	startButton
-Service.qml	unqualified	stepperEditor
-Service.qml	unqualified	switchEditor
-Service.qml	unqualified	textEditor
-Service.qml	unqualified	userDirsForSettings
 Service.qml	unresolved-type	Type "PopupAnchor" of property "anchor" not found. This is likely due to a missing dependency entry or a type not being exposed declaratively.
 Service.qml	unresolved-type	Type margins is used but it is not resolved
 SnapLayouts.qml	unqualified	Style
@@ -67,15 +26,3 @@ StartMenuView.qml	missing-property	Member "foreground" not found on type "QQuick
 StartMenuView.qml	missing-property	Member "popups" not found on type "QQuickColor"
 StartMenuView.qml	unqualified	Style
 StartMenuView.qml	unqualified	Util
-StartMenuView.qml	unqualified	allList
-StartMenuView.qml	unqualified	avatarMask
-StartMenuView.qml	unqualified	home
-StartMenuView.qml	unqualified	overlayColumn
-StartMenuView.qml	unqualified	pinGhost
-StartMenuView.qml	unqualified	pinGhostSettle
-StartMenuView.qml	unqualified	pinHoldTimer
-StartMenuView.qml	unqualified	pinProbe
-StartMenuView.qml	unqualified	pinnedGrid
-StartMenuView.qml	unqualified	recommendedGrid
-StartMenuView.qml	unqualified	resultList
-StartMenuView.qml	unqualified	startMenu

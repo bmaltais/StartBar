@@ -30,7 +30,7 @@ Item {
 
   function source(name) {
     if (!name) return ""
-    resolver.retryTick // re-ask when the retry timer fires
+    void resolver.retryTick // re-ask when the retry timer fires
     var found = Quickshell.iconPath(name, true)
     if (found) return found
     var file = resolver.files[name]
@@ -45,9 +45,9 @@ Item {
   // the fallback showing).
   function pending(name) {
     if (!name || !DockIcons.searchCommand(name)) return false
-    resolver.files // re-ask when a search finds a file
-    resolver.searching // and when one starts or ends
-    resolver.tries // and when one is counted
+    void resolver.files // re-ask when a search finds a file
+    void resolver.searching // and when one starts or ends
+    void resolver.tries // and when one is counted
     if (resolver.files[name]) return false
     return !resolver.tries[name] || resolver.searching === name
   }

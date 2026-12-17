@@ -5,6 +5,7 @@
 // also owns what rises from the Dock (Previews, the Item menu, the Bar
 // menu, and the Start menu in StartMenuView.qml) and the settings window.
 // The rules themselves live in the JS modules imported below.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQml.Models
 import QtQuick.Effects
@@ -1659,10 +1660,9 @@ Item {
                       }
                       return null
                     }
-                    onLoaded: {
-                      item.field = Qt.binding(function () { return fieldRow.field })
-                      item.value = Qt.binding(function () { return fieldRow.value })
-                    }
+                    // Each editor below declares `field` and `value`; the Loader's item is only a QObject to the linter.
+                    Binding { target: editorLoader.item; property: "field"; value: fieldRow.field; restoreMode: Binding.RestoreNone }
+                    Binding { target: editorLoader.item; property: "value"; value: fieldRow.value; restoreMode: Binding.RestoreNone }
 
                     Component {
                       id: keyEditor
@@ -2337,15 +2337,16 @@ Item {
         for (let i = 0; i < repeater.count; i++) {
           let it = repeater.itemAt(i)
           if (!it || rowFeed.model.get(i).leaving) continue
-          let row = rowFeed.info[it.key]
+          let key = rowFeed.model.get(i).key
+          let row = rowFeed.info[key]
           if (!row) continue
           let r = ofItem(it)
-          r.key = it.key
+          r.key = key
           if (row.item) {
-            if (!it.modelData || !it.modelData.kind) continue
-            r.kind = it.modelData.kind
-            r.appId = DockModel.appIdOf(it.modelData) || ""
-            r.count = it.modelData.count || 1
+            if (!row.item.kind) continue
+            r.kind = row.item.kind
+            r.appId = DockModel.appIdOf(row.item) || ""
+            r.count = row.item.count || 1
           } else {
             // A Section's label or split (Sections mode).
             r.kind = row.kind
@@ -2658,7 +2659,7 @@ Item {
         function startOf(rowKey) {
           for (let i = 0; i < repeater.count; i++) {
             let it = repeater.itemAt(i)
-            if (it && it.key === rowKey) return (dockRow.vertical ? it.y : it.x) + ((it as SectionLabel) ? (it as SectionLabel).lead : 0)
+            if (it && rowFeed.model.get(i).key === rowKey) return (dockRow.vertical ? it.y : it.x) + ((it as SectionLabel) ? (it as SectionLabel).lead : 0)
           }
           return -1
         }
@@ -3759,7 +3760,6 @@ Item {
         onImplicitWidthChanged: if (visible) previewPopup.anchor.updateAnchor()
 
         anchor {
-          id: previewAnchor
           window: panel
           adjustment: PopupAdjustment.Slide
           edges: Edges.Top | Edges.Left
@@ -3773,8 +3773,8 @@ Item {
             var at = DockPlacement.beside(panel.edge, DockPlacement.alongBar(panel.edge, previewState.anchorRect, panel.geo.bar),
               { width: previewPopup.implicitWidth, height: previewPopup.implicitHeight },
               { width: panel.width, height: panel.height }, Style.spacing.xs, root.menuShadow, panel.popupGap)
-            previewAnchor.rect.x = Math.round(at.x)
-            previewAnchor.rect.y = Math.round(at.y)
+            previewPopup.anchor.rect.x = Math.round(at.x)
+            previewPopup.anchor.rect.y = Math.round(at.y)
           }
         }
 
@@ -3866,7 +3866,7 @@ Item {
                         return
                       }
                       var at = mapToItem(previewPopup.contentItem, mouse.x, mouse.y)
-                      previewPopup.openMenu(cell, previewAnchor.rect.x + at.x, previewAnchor.rect.y + at.y)
+                      previewPopup.openMenu(cell, previewPopup.anchor.rect.x + at.x, previewPopup.anchor.rect.y + at.y)
                     }
                   }
 
@@ -4148,12 +4148,10 @@ Item {
             anchors.top: parent.top
             anchors.margins: root.menuPad
             sourceComponent: barMenuList
-            onLoaded: {
-              item.rows = Qt.binding(function () { return barMenu.rows })
-              item.openLabel = Qt.binding(function () { return barMenu.openSection })
-              item.rowsTop = Qt.binding(function () { return root.menuShadow + root.menuPad })
-              item.mirrored = Qt.binding(function () { return panel.edge.right })
-            }
+            Binding { target: barMenuLoader.item; property: "rows"; value: barMenu.rows; restoreMode: Binding.RestoreNone }
+            Binding { target: barMenuLoader.item; property: "openLabel"; value: barMenu.openSection; restoreMode: Binding.RestoreNone }
+            Binding { target: barMenuLoader.item; property: "rowsTop"; value: root.menuShadow + root.menuPad; restoreMode: Binding.RestoreNone }
+            Binding { target: barMenuLoader.item; property: "mirrored"; value: panel.edge.right; restoreMode: Binding.RestoreNone }
 
             Connections {
               target: barMenuLoader.item
@@ -4247,11 +4245,8 @@ Item {
             anchors.top: parent.top
             anchors.margins: root.menuPad
             sourceComponent: barMenuList
-            onLoaded: {
-              item.rows = Qt.binding(function () { return barMenu.openRows })
-              item.openLabel = ""
-              item.rowsTop = 0
-            }
+            // openLabel and rowsTop stay at the list's defaults ("" and 0).
+            Binding { target: barSubLoader.item; property: "rows"; value: barMenu.openRows; restoreMode: Binding.RestoreNone }
 
             Connections {
               target: barSubLoader.item
@@ -4629,7 +4624,6 @@ Item {
         onClosed: contextMenu.close()
 
         anchor {
-          id: menuAnchor
           window: contextMenu.anchorWindow
           adjustment: PopupAdjustment.Slide
           edges: Edges.Top | Edges.Left
@@ -4641,8 +4635,8 @@ Item {
             if (contextMenu.forPreview) {
               let px = Math.max(contextMenu.menuMargin,
                 Math.min(contextMenu.previewPointX, panel.width - contextMenu.implicitWidth - contextMenu.menuMargin))
-              menuAnchor.rect.x = Math.round(px - root.menuShadow)
-              menuAnchor.rect.y = Math.round(Math.max(contextMenu.menuMargin, contextMenu.previewPointY - contextMenu.implicitHeight + root.menuShadow))
+              contextMenu.anchor.rect.x = Math.round(px - root.menuShadow)
+              contextMenu.anchor.rect.y = Math.round(Math.max(contextMenu.menuMargin, contextMenu.previewPointY - contextMenu.implicitHeight + root.menuShadow))
               return
             }
             if (!contextMenu.anchorItem || !contextMenu.anchorWindow) return
@@ -4657,8 +4651,8 @@ Item {
               { width: popupWidth, height: popupHeight },
               { width: contextMenu.anchorWindow.width, height: contextMenu.anchorWindow.height },
               contextMenu.menuMargin, root.menuShadow, panel.popupGap)
-            menuAnchor.rect.x = Math.round(point.x)
-            menuAnchor.rect.y = Math.round(point.y)
+            contextMenu.anchor.rect.x = Math.round(point.x)
+            contextMenu.anchor.rect.y = Math.round(point.y)
           }
         }
 
