@@ -470,10 +470,14 @@ function openedWindow(data) {
 // The Window record buildDockItems takes, from one toplevel.
 function windowFromToplevel(toplevel, openedAt) {
   var info = toplevel.lastIpcObject || {};
+  var workspaceId = toplevel.workspace ? toplevel.workspace.id : info.workspace && info.workspace.id;
   return {
     id: toplevel.address,
     class: clipText(info.class),
     workspace: toplevel.workspace ? toplevel.workspace.name : String((info.workspace && info.workspace.name) || ""),
+    // For workspace Sections (DockSections.js): the workspace's id (special ones are negative) and its monitor's name.
+    workspaceId: typeof workspaceId === "number" && workspaceId % 1 === 0 ? workspaceId : null,
+    monitor: toplevel.workspace && toplevel.workspace.monitor ? String(toplevel.workspace.monitor.name || "") : "",
     openedAt: openedAt,
     title: clipText(toplevel.title || info.title),
     active: !!toplevel.activated,

@@ -705,3 +705,19 @@ test("a window on a window-mode workspace is marked, from its tags", () => {
   assert.equal(windowFromToplevel(top(["terminal*"]), 0).windowMode, false);
   assert.equal(windowFromToplevel(top(undefined), 0).windowMode, false);
 });
+
+test("the Window record carries its workspace's id and monitor, for workspace Sections", () => {
+  const { windowFromToplevel } = require("../DockModel.js");
+  const top = (workspace, info) => ({ address: "0xaa", workspace, lastIpcObject: Object.assign({ class: "x" }, info) });
+  const here = windowFromToplevel(top({ name: "153", id: 153, monitor: { name: "DVI-I-1" } }), 0);
+  assert.equal(here.workspaceId, 153);
+  assert.equal(here.monitor, "DVI-I-1");
+  const special = windowFromToplevel(top({ name: "special:scratchpad", id: -99, monitor: { name: "DP-1" } }), 0);
+  assert.equal(special.workspaceId, -99);
+  const unknown = windowFromToplevel(top({ name: "5" }), 0);
+  assert.equal(unknown.workspaceId, null);
+  assert.equal(unknown.monitor, "");
+  const noWorkspace = windowFromToplevel(top(null, { workspace: { id: 7, name: "7" } }), 0);
+  assert.equal(noWorkspace.workspaceId, 7);
+  assert.equal(noWorkspace.monitor, "");
+});
