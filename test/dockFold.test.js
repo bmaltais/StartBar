@@ -170,3 +170,41 @@ test("coming back to the pixel where a Section opened is a new visit", () => {
   const a = run(F.initial(), [on, hover("ws:152", 100, 20), dwell, { type: "dock", on: false }, { type: "leave" }, on, hover("ws:152", 100, 20)]);
   assert.deepEqual(F.transition(a.state, dwell).state.open, ["ws:152"]);
 });
+
+const over = (key) => ({ type: "dragOver", key });
+const spring = { type: "spring", fits: true, anchored: true };
+
+test("a drag resting on a folded Section arms the spring timer, and leaving it stops it", () => {
+  const a = F.transition(F.initial(), over("ws:152"));
+  assert.deepEqual(a.timers, { spring: "start" });
+  assert.equal(a.state.over, "ws:152");
+  assert.deepEqual(F.transition(a.state, over("ws:152")).timers, {});
+  assert.deepEqual(F.transition(a.state, over("")).timers, { spring: "stop" });
+  assert.equal(F.SPRING_MS, 400);
+});
+
+test("the spring opens the Section through the same state as hover, with the hold", () => {
+  const s = run(F.initial(), [{ type: "active", key: "ws:151" }, on, over("ws:152"), spring]);
+  assert.deepEqual(s.state.open, ["ws:152"]);
+  assert.equal(s.state.hold, "ws:152");
+  assert.deepEqual(s.results[3].effects, [{ type: "open", key: "ws:152" }]);
+  // It folds again by the leave timer once the drag and the pointer are off the Dock
+  const left = run(s.state, [{ type: "dock", on: false }, { type: "leave" }]);
+  assert.deepEqual(left.state.open, []);
+});
+
+test("the spring opens nothing that is open, active, does not fit, or that the ghost has left", () => {
+  const active = run(F.initial(), [{ type: "active", key: "ws:152" }, on, over("ws:152")]);
+  assert.deepEqual(active.results[2].timers, { spring: "stop" });
+  assert.deepEqual(F.transition(active.state, spring).state.open, []);
+  const open = run(F.initial(), [on, over("ws:152"), spring]);
+  assert.deepEqual(F.transition(open.state, spring).effects, []);
+  assert.deepEqual(F.transition(F.transition(F.initial(), over("ws:152")).state, { type: "spring", fits: false, anchored: true }).state.open, []);
+  assert.deepEqual(F.transition(F.initial(), spring).effects, []);
+  assert.deepEqual(F.transition(run(F.initial(), [over("ws:152"), over("")]).state, spring).effects, []);
+});
+
+test("a Section that goes while the ghost is on it stops being the spring's", () => {
+  const s = run(F.initial(), [over("ws:152"), { type: "sections", keys: ["ws:151"] }]);
+  assert.equal(s.state.over, "");
+});

@@ -352,7 +352,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     SCRATCH_LABEL: SCRATCH_LABEL, MAX_STACK: MAX_STACK, idOf: idOf, parseMonitorBlocks: parseMonitorBlocks,
     parseMergedWorkspaces: parseMergedWorkspaces, pinKeyOf: pinKeyOf, blockOf: blockOf, slotLabel: slotLabel,
-    classicPins: classicPins,
+    classicPins: classicPins, copyPins: copyPins,
     buildSections: buildSections, rows: rows, placePin: placePin, withoutPin: withoutPin, rotatePins: rotatePins,
   };
 }

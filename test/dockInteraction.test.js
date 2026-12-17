@@ -241,3 +241,21 @@ test("a Section opened by hover holds the Dock up, with no hover at all, until i
   assert.equal(DI.isHeld(s), true);
   assert.deepEqual(DI.setRevealFlag(s, "stack", false).timers, { reveal: "stop", hide: "start" });
 });
+
+test("rows of different lengths all step aside by the dragged row's own pitch", () => {
+  // label (40), item (48), split (9), item (48), stack (30): drag the item in slot 1 to slot 4, spacing 2
+  const offsets = [{ start: 0, length: 40 }, { start: 42, length: 48 }, { start: 92, length: 9 }, { start: 103, length: 48 }, { start: 153, length: 30 }];
+  const drag = DI.dragMove(DI.dragStart("a", 1), { x: 160, y: 10 }, { x: 0, y: 0, width: 183, height: 48 }, offsets, 32);
+  assert.equal(drag.to, 4);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(drag, i, offsets, 2)), [0, 0, -50, -50, -50]);
+  const back = DI.dragMove(DI.dragStart("a", 3), { x: 20, y: 10 }, { x: 0, y: 0, width: 183, height: 48 }, offsets, 32);
+  assert.equal(back.to, 0);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(back, i, offsets, 2)), [50, 50, 50, 0, 0]);
+});
+
+test("the rows changed under a drag: the dragged row's slot is rebased and the target kept", () => {
+  const drag = DI.dragMove(DI.dragStart("a", 3), { x: 20, y: 10 }, { x: 0, y: 0, width: 183, height: 48 }, [{ start: 0, length: 48 }, { start: 50, length: 48 }], 32);
+  assert.deepEqual(DI.dragRebase(drag, 5), { key: "a", from: 5, to: drag.to, outside: false });
+  assert.equal(DI.dragRebase(drag, -1), drag);
+  assert.deepEqual(DI.dragRebase(DI.initialDrag(), 4), DI.initialDrag());
+});

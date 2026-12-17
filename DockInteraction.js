@@ -113,6 +113,13 @@ function clampGhostX(x, row, offsets, length) {
   return Math.max(row.x, Math.min(x, end - width));
 }
 
+// The rows changed while the drag was on (a Section sprang open): the dragged row is now in slot `from`. The slot
+// under the ghost is worked out again from where it is.
+function dragRebase(drag, from) {
+  if (!dragActive(drag) || from < 0) return drag;
+  return { key: drag.key, from: from, to: drag.to, outside: drag.outside };
+}
+
 // How far the Item in slot `index` is drawn from its own slot while a drag is
 // on: the dragged row's length plus `spacing`, for each Item the dragged Item
 // has passed. The dragged Item's own slot stays where it is.
@@ -178,6 +185,7 @@ if (typeof module !== "undefined" && module.exports) {
     dragActive: dragActive,
     dragStart: dragStart,
     dragMove: dragMove,
+    dragRebase: dragRebase,
     onAxis: onAxis,
     isOutsideRow: isOutsideRow,
     clampGhostX: clampGhostX,

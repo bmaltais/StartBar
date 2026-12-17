@@ -286,3 +286,18 @@ test("with every id of the block taken it falls back to the lowest free from 1",
 test("a Window alone on its workspace stays put", () => {
   assert.equal(movedTo([win(153, 0)], BLOCKS), null);
 });
+
+test("moveWindows moves each Window without following it, the workspace and addresses as arguments", () => {
+  const argv = H.moveWindows(153, [ADDR, "56538020a4f1", "bad address"]);
+  assert.deepEqual(argv.slice(4), ["153", ADDR, "0x56538020a4f1"]);
+  const script = scriptOf(argv);
+  assert.match(script, /hl\.dsp\.window\.move\(\{ workspace = \\"\$ws\\", follow = false, window = \\"address:\$a\\" \}\)/);
+  assert.ok(!script.includes("153") && !script.includes(ADDR));
+  assert.equal(spawnSync("bash", ["-n"], { input: script }).status, 0);
+});
+
+test("moveWindows with no usable workspace or Window produces no command", () => {
+  assert.equal(H.moveWindows(153, []), null);
+  assert.equal(H.moveWindows(153, ["not hex"]), null);
+  for (const bad of [0, -1, 1.5, "153; reboot", undefined]) assert.equal(H.moveWindows(bad, [ADDR]), null);
+});
