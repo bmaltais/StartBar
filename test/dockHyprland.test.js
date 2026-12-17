@@ -141,7 +141,7 @@ for (const name of ["focusWindow", "focusWindowAndWarp"]) {
 
 // Runs the focus script against a stub `hyprctl` that serves the given clients
 // and monitors and records each dispatch, and returns the recorded dispatches.
-function dispatchesFor(clients, monitors, argv = H.focusWindow(ADDR)) {
+function dispatchesFor(clients, monitors, argv = H.focusWindow(ADDR), env = () => ({}), files = {}) {
   const fs = require("node:fs");
   const os = require("node:os");
   const path = require("node:path");
@@ -156,7 +156,11 @@ function dispatchesFor(clients, monitors, argv = H.focusWindow(ADDR)) {
       + `  "-j monitors") cat "${dir}/monitors.json" ;;\n`
       + `  "dispatch "*) echo "$2" >> "${dir}/dispatches" ;;\n`
       + `esac\n`, { mode: 0o755 });
-    spawnSync(argv[0], argv.slice(1), { env: { ...process.env, PATH: dir + ":" + process.env.PATH } });
+    for (const [name, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), content);
+    }
+    spawnSync(argv[0], argv.slice(1), { env: { ...process.env, PATH: dir + ":" + process.env.PATH, ...env(dir) } });
     const file = path.join(dir, "dispatches");
     return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
   } finally {
@@ -219,4 +223,66 @@ test("unsetFullscreen is valid shell for the given window selector", () => {
   const fragment = Script.unsetFullscreen('window = \\"address:$a\\"');
   assert.match(fragment, /action = \\"unset\\", window = \\"address:\$a\\" \}\)/);
   assert.equal(spawnSync("bash", ["-n"], { input: fragment }).status, 0);
+});
+
+// --- openOnOwnWorkspace picks a workspace in the window's monitor's Omarchy block ---
+
+// Omarchy's monitors/workspaces file: block, connector, identity. Blocks with
+// no monitor plugged in have an empty connector.
+const BLOCKS = [
+  "0\t\tMicrostep Optix G27C2 0000000000001",
+  "1\t\tFALLBACK",
+  "15\tDVI-I-1\tHewlett Packard HP 27es 3CM6390DTF",
+  "16\tHDMI-A-1\tDell U2720Q ABC123",
+  "17\t\tgliff-1",
+].join("\n") + "\n";
+const monitors = [{ id: 0, name: "DVI-I-1" }, { id: 1, name: "HDMI-A-1" }];
+const OTHER = "0x00000000000000b2";
+const win = (ws, monitorId, over = {}) => ({
+  address: ADDR, floating: false, fullscreen: 0, tags: [], monitor: monitorId, workspace: { id: ws }, ...over,
+});
+const other = (ws, n = 0) => ({ address: "0x" + (0xb2 + n).toString(16).padStart(16, "0"), floating: false, fullscreen: 0, tags: [], monitor: 0, workspace: { id: ws } });
+
+// Runs the script against a fake hyprctl and an Omarchy state folder holding
+// `blocks` (none when null); returns the workspace the Window was sent to, or null.
+function movedTo(clients, blocks, mode = "normal") {
+  const dispatches = dispatchesFor(clients, monitors, H.openOnOwnWorkspace(ADDR, mode),
+    (dir) => ({ XDG_RUNTIME_DIR: dir, XDG_STATE_HOME: dir + "/state", HOME: dir + "/home" }),
+    blocks === null ? {} : { "state/omarchy/monitors/workspaces": blocks });
+  const move = dispatches.find((d) => d.includes("window.move"));
+  const m = move && move.match(/workspace = "(\d+)"/);
+  return m ? Number(m[1]) : null;
+}
+
+test("a new Window goes to the lowest free workspace of its monitor's block", () => {
+  // 153 holds two Windows; 151 and 152 are taken; the lowest free of 151-160 is 154
+  assert.equal(movedTo([win(153, 0), other(153), other(151, 1), other(152, 2)], BLOCKS), 154);
+  assert.equal(movedTo([win(153, 0), other(153)], BLOCKS), 151);
+  // the other monitor's Windows count against their own workspaces only
+  assert.equal(movedTo([win(161, 1), other(161), other(162, 1), other(151, 2)], BLOCKS), 163);
+});
+
+test("Windows on other blocks' workspaces do not matter, and a gap in the block is used", () => {
+  assert.equal(movedTo([win(155, 0), other(155), other(151, 1), other(153, 2), other(1, 3), other(2, 4)], BLOCKS), 152);
+});
+
+test("a monitor in block 0 keeps 1-10", () => {
+  const blocks = "0\tDVI-I-1\tx\n";
+  assert.equal(movedTo([win(3, 0), other(3), other(1, 1)], blocks), 2);
+});
+
+test("with no Omarchy file, or none for the monitor, it is the lowest free from 1", () => {
+  assert.equal(movedTo([win(153, 0), other(153), other(1, 1)], null), 2);
+  assert.equal(movedTo([win(153, 0), other(153), other(1, 1)], "5\tHDMI-A-2\tx\n"), 2);
+  assert.equal(movedTo([win(153, 0), other(153), other(1, 1)], "6\t\tDVI-I-1-identity\n"), 2, "an empty connector names no monitor");
+});
+
+test("with every id of the block taken it falls back to the lowest free from 1", () => {
+  const full = [win(155, 0), other(155)];
+  for (let id = 151; id <= 160; id++) if (id !== 155) full.push(other(id, id));
+  assert.equal(movedTo(full, BLOCKS), 1);
+});
+
+test("a Window alone on its workspace stays put", () => {
+  assert.equal(movedTo([win(153, 0)], BLOCKS), null);
 });
