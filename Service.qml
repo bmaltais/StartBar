@@ -211,6 +211,11 @@ Item {
       Quickshell.execDetached(DockHyprland.followMouse(on))
     }
 
+    // Whether `intent` has anything to write: a false from apply() is a failure only if it does.
+    function changes(intent) {
+      return DockConfig.intentChanges(dockSettings.pendingEntry !== null ? dockSettings.pendingEntry : dockSettings.rawEntry, intent)
+    }
+
     function apply(intent) {
       if (!root.shell || typeof root.shell.updateEntryInline !== "function") return false
       var base = dockSettings.pendingEntry !== null ? dockSettings.pendingEntry : dockSettings.rawEntry
@@ -654,7 +659,9 @@ Item {
   ReorderRunner {
     id: reorder
     onPins: function (path) {
-      if (!dockSettings.apply({ type: "rotateWorkspacePins", path: path })) root.say("Workspaces were reordered, but their Pins could not be saved")
+      var intent = { type: "rotateWorkspacePins", path: path }
+      // Not written when there is no Pin on those workspaces: that is not a failure.
+      if (dockSettings.changes(intent) && !dockSettings.apply(intent)) root.say("Workspaces were reordered, but their Pins could not be saved")
     }
     onNotice: function (text) { root.say(text) }
   }
@@ -3045,7 +3052,7 @@ Item {
                 onLiftEnded: dockRow.finishLift()
                 onLiftCanceled: dockRow.cancelLift()
                 // A label that goes with its lift on (its row went, the Dock went, Sections were turned off) frees the Docks.
-                Component.onDestruction: if (dockRow.liftLive && dockRow.liftLabel === sectionLabel) dockRow.cancelDrag()
+                Component.onDestruction: if (dockRow.liftLive && dockRow.liftLabel === sectionLabel) Qt.callLater(dockRow.cancelDrag)
                 vertical: dockRow.vertical
                 length: sectionLabel.along
                 lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.slotAt] || {}, dockRow.iconSize)
