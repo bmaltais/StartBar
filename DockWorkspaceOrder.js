@@ -253,7 +253,7 @@ function layoutScript(moves) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    SPARE_FROM: SPARE_FROM, MODES: MODES, reorderPath: reorderPath, parseWorkspaces: parseWorkspaces,
+    BLOCK_SIZE: BLOCK_SIZE, SPARE_FROM: SPARE_FROM, MODES: MODES, blockIndex: blockIndex, reorderPath: reorderPath, parseWorkspaces: parseWorkspaces,
     parseMinimized: parseMinimized, factsOf: factsOf, refusal: refusal, parseLayoutMode: parseLayoutMode,
     reorderScript: reorderScript, layoutMoves: layoutMoves, layoutScript: layoutScript,
   };
