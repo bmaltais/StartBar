@@ -63,6 +63,28 @@ test("rows come unfolded: every Section lists its Items", () => {
   assert.deepEqual(out.rows.map((r) => r.kind), ["label", "item", "label", "item"]);
 });
 
+test("with fold on, Sections this monitor does not show fold into stacks, and an open key unfolds one", () => {
+  const windows = [win("foot", 151), win("firefox", 152), win("foot", 152)];
+  const folded = F.sectionRows(input(windows, { fold: true })).rows;
+  assert.deepEqual(folded.map((r) => r.kind), ["label", "item", "label", "stack"]);
+  assert.equal(folded[3].count, 2);
+  const open = F.sectionRows(input(windows, { fold: true, openKeys: ["ws:152"] })).rows;
+  assert.deepEqual(open.map((r) => r.kind), ["label", "item", "label", "item", "item"]);
+  assert.deepEqual(F.sectionRows(input(windows, { fold: false })).rows.map((r) => r.kind), ["label", "item", "label", "item", "item"]);
+});
+
+test("describe finds a Row's slot by key, and transitionRows measures the Rows to come with the ones going", () => {
+  const windows = [win("foot", 151), win("firefox", 152), win("foot", 152)];
+  const folded = F.sectionRows(input(windows, { fold: true }));
+  const open = F.sectionRows(input(windows, { fold: true, openKeys: ["ws:152"] }));
+  const d = F.describe(open.sections, open.rows);
+  assert.equal(d.slotIndex["ws:152/label"], 2);
+  assert.equal(d.slotRows[d.slotIndex["ws:152/label"]].kind, "label");
+  const both = F.transitionRows(open.rows, folded.rows);
+  assert.deepEqual(both.map((r) => r.kind), ["label", "item", "label", "item", "item", "stack"]);
+  assert.deepEqual(F.transitionRows(folded.rows, folded.rows), folded.rows);
+});
+
 test("describe: a label's slot counts its characters, a guest's mark included, and each Row is found by key", () => {
   const out = F.sectionRows(input([win("foot", 151), win("foot", 133, { workspace: "133" })], { mergedText: "133\t13\tgone" }));
   const d = F.describe(out.sections, out.rows);
