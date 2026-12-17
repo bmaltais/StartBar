@@ -35,6 +35,7 @@ scripts/dev startmenu                # open the Start menu there (settings opens
 scripts/dev shot /tmp/a.png          # screenshot it, then look at the file
 scripts/dev layout | jq .            # where the Dock's Items and any open menu are, in pixels of that screenshot
 scripts/dev click 31 776             # click the pixel you saw (rclick for the right button, scroll PX PY N for the wheel)
+scripts/dev drag 78 776 185 776      # press at one pixel, move to the other, release: reorders an Item or a Pin (a 5th word is the milliseconds; DEV_HOLD_MS=400 waits at the end, button down, before the drop)
 scripts/dev move 78 776              # move the pointer there: the Preview opens when it rests on an Item
 scripts/dev type fo                  # type into the Start menu or the settings window; key Return presses a key
 scripts/dev set '{"colorScheme":"light","position":"left"}'    # change the Dock's settings; the Dock follows at once
@@ -77,7 +78,7 @@ The devkit's [how-it-works](../scripts/devkit/docs/how-it-works.md#what-went-wro
 
 - **One monitor.** The Dock puts an Item for every window on every monitor and has a Dock on each; the session has one screen. A second monitor needs the real desktop.
 - **The apps are the machine's.** The Start menu lists what is installed here and the tours pin five apps that must be installed (`TOUR_PINS` in `scripts/tours/common.sh`; the tour says which is missing), so the images differ from machine to machine.
-- **No drag.** `vptr` can drag (the recorder uses it for windows) and `dev` has no `drag` yet: dragging an Item or a Pin on the Dock is on the manual checklist.
+- **A drag is one press-move-release.** `dev drag` holds the button down from the press to the drop in one command, so it can reorder an Item or a Pin, and (with `DEV_HOLD_MS`) rest on a folded Section until it opens. It cannot look at the Dock between the press and the drop, and the manual checklist still covers a real mouse.
 
 ## Where the files are
 

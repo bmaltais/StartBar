@@ -69,6 +69,20 @@ Live thumbnails with a close button, ordered as the windows sit on screen. Hover
 
 Colours and fonts follow the current Omarchy theme live, or pick a fixed light or dark bar.
 
+### Workspace Sections
+
+<img src="screenshots/sections.png" alt="A Dock grouped by workspace: a pinned terminal on the shelf, then Sections numbered 2 to 5, workspace 2 open with its pinned browser and its window, the others folded into stacks" width="550">
+
+Group the Dock by workspace, as in [Spacedock](https://github.com/priard/spacedock) (MIT), which inspired it. Each monitor's Dock shows the workspaces of that monitor, numbered as Omarchy's bar numbers them, after a **shelf** of Pins that are on every Dock.
+
+- **A Section per workspace.** A number, the workspace's Pins, then the windows running there. Click the number to go to the workspace; if nothing runs there, it starts the workspace's Pins, as a set.
+- **One home per app.** An app is pinned to the shelf or to one workspace, never both. Right-click an icon and choose **Pin to workspace N** or **Pin to shelf**.
+- **Fold and hover-open.** A workspace you are not on folds into a small stack of icons; rest the pointer on it and it opens, and folds again when you leave.
+- **Drag to pin.** Drag an icon onto another Section to pin it there and move its windows along, onto the shelf to pin it to the shelf, off the bar to unpin.
+- **Drag a number to reorder workspaces.** Windows, focus, Pins and saved layouts follow their workspace; a workspace that cannot move (a special one, one with a minimized window) says why.
+
+It is off by default, so updating changes nothing. Turn it on with **Group by workspace** in the bar's right-click menu or the settings window, or set `"workspaceSections": true` in StartBar's entry in `shell.json`. `foldSections` turns folding off. [Details](docs/SPEC.md#workspace-sections) and [the decision](docs/adr/0003-workspace-sections-are-opt-in-and-per-monitor.md).
+
 ### Right-click an icon
 
 Every icon has its own menu: the app's actions, window actions (Maximize, Full screen, Float, Move to monitor, Move to scratchpad), Pin or Unpin, and Close window. With more than one monitor, **Move to monitor** opens a small map of your screens: click one to send the window there ([details](docs/windows-and-monitors.md#move-to-monitor)).

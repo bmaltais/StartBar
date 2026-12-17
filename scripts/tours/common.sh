@@ -102,7 +102,7 @@ float_win() {
   done
   [[ -n $addr ]] || { echo "tour: the window $title did not open" >&2; return 1; }
   t="window = \"address:$addr\""
-  hyprctl dispatch "hl.dsp.window.float({ action = \"set\", $t })" >/dev/null
+  hyprctl dispatch "hl.dsp.window.float({ action = \"on\", $t })" >/dev/null
   hyprctl dispatch "hl.dsp.window.resize({ x = $w, y = $h, exact = true, $t })" >/dev/null
   hyprctl dispatch "hl.dsp.window.move({ x = $x, y = $y, $t })" >/dev/null
   echo "$addr"
