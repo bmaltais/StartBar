@@ -65,7 +65,7 @@ The order in which Windows appeared, except that a new Window joins the Window I
 _Avoid_: creation order, open order, z-order
 
 **Placed**:
-An Item the user has dragged to a position of their choosing. A Placed Pin keeps its position permanently; a Placed Window Item keeps it until the Window closes, and a Placed Group Item until the App's last Window closes.
+An Item the user has dragged to a position of their choosing. A Placed Pin keeps its position permanently; a Placed Window Item keeps it until the Window closes, and a Placed Group Item until the App's last Window closes. With workspace Sections on there is no Placed: a drop pins the App to the Section (or the shelf) it lands in, at that place among its Pins, and the order lives in the Pins.
 _Avoid_: reordered, moved, custom order
 
 **Preview**:
