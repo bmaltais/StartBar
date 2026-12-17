@@ -10,7 +10,8 @@
 // Events:
 //   { type: "hover", key, x, y }   the pointer is on the folded Section `key` ("" for anything else)
 //   { type: "move", x, y }         the pointer moved over a folded Section
-//   { type: "dwell", fits }        the dwell timer fired; `fits`: the opened Section fits the bar at this icon size
+//   { type: "dwell", fits, anchored }  the dwell timer fired; `fits`: the opened Section fits the bar at this icon size;
+//                                  `anchored`: the Dock found where the Section starts (anchorRow), so the row can hold it
 //   { type: "dock", on }           the pointer is on the Dock or one of its popups, or left them
 //   { type: "leave" }              the leave timer fired
 //   { type: "active", key }        the Section this monitor shows (its key) is now `key`
@@ -47,6 +48,13 @@ function isOpen(state, key) {
   return state.open.indexOf(key) >= 0;
 }
 
+// The key of the row where Section `key` starts in `rows` (DockSectionsFeed.js): its label, or for the shelf, which
+// has none, its first row. "" when the Section has no row.
+function anchorRow(rows, key) {
+  for (var i = 0; i < rows.length; i++) if (rows[i].section === key) return rows[i].key;
+  return "";
+}
+
 function result(state, timers, effects) {
   return { state: state, timers: timers || {}, effects: effects || [] };
 }
@@ -64,9 +72,11 @@ function transition(state, event) {
     return result(next(s, { rest: { x: event.x, y: event.y } }), { dwell: "start" });
   }
   case "dwell": {
-    // A pointer that has not moved since the last dwell opened one is a layout change, not a visit.
-    if (!s.hot || isOpen(s, s.hot) || !event.fits || !far(s.rest, s.dwelled)) return result(s);
-    return result(next(s, { open: s.open.concat([s.hot]), hold: s.hot, dwelled: s.rest }), {}, [{ type: "open", key: s.hot }]);
+    // A pointer that has not moved since the last dwell opened one is a layout change, not a visit. One that has left
+    // the Dock, or a Section the monitor shows, opens nothing: a stack destroyed under the pointer never reported leaving.
+    if (!s.onDock || !s.hot || s.hot === s.active || isOpen(s, s.hot) || !event.fits || !far(s.rest, s.dwelled)) return result(s);
+    // A Section whose start is not known cannot be held: it opens without a hold, never with a stale one.
+    return result(next(s, { open: s.open.concat([s.hot]), hold: event.anchored ? s.hot : s.hold, dwelled: s.rest }), {}, [{ type: "open", key: s.hot }]);
   }
   case "dock":
     if (!!event.on === s.onDock) return result(s);
@@ -101,6 +111,6 @@ function transition(state, event) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     DWELL_MS: DWELL_MS, LEAVE_MS: LEAVE_MS, MOVE_PX: MOVE_PX, OPEN_MS: OPEN_MS, FADE_MS: FADE_MS,
-    initial: initial, transition: transition,
+    initial: initial, transition: transition, anchorRow: anchorRow,
   };
 }

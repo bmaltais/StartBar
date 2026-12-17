@@ -16,7 +16,7 @@ function run(state, events) {
 
 const on = { type: "dock", on: true };
 const hover = (key, x = 100, y = 20) => ({ type: "hover", key, x, y });
-const dwell = { type: "dwell", fits: true };
+const dwell = { type: "dwell", fits: true, anchored: true };
 
 test("the timings are the design's", () => {
   assert.equal(F.DWELL_MS, 450);
@@ -118,6 +118,50 @@ test("the hold lasts until everything has folded and settled", () => {
   const closed = run(open, [{ type: "dock", on: false }, { type: "leave" }]).state;
   assert.equal(closed.hold, "ws:152");
   const done = F.transition(closed, { type: "settled" });
+  assert.equal(done.state.hold, "");
+  assert.deepEqual(done.effects, [{ type: "release" }]);
+});
+
+test("a dwell after the pointer left the Dock, or on the Section this monitor shows, opens nothing", () => {
+  // A stack destroyed while hovered never reports the pointer leaving; the dwell timer still fires.
+  const gone = run(F.initial(), [on, hover("ws:152"), { type: "dock", on: false }]).state;
+  assert.deepEqual(F.transition(gone, dwell).state.open, []);
+  assert.deepEqual(F.transition(gone, dwell).effects, []);
+  const shown = run(F.initial(), [{ type: "active", key: "ws:152" }, on, hover("ws:152")]).state;
+  assert.deepEqual(F.transition(shown, dwell).state.open, []);
+});
+
+test("a Section whose start is not known opens without a hold", () => {
+  const a = run(F.initial(), [on, hover("ws:152")]);
+  const b = F.transition(a.state, { type: "dwell", fits: true, anchored: false });
+  assert.deepEqual(b.state.open, ["ws:152"]);
+  assert.equal(b.state.hold, "");
+  assert.deepEqual(b.effects, [{ type: "open", key: "ws:152" }]);
+  // Another Section's hold is left as it was.
+  const held = run(F.initial(), [on, hover("ws:152"), dwell, hover("ws:153", 140)]);
+  const c = F.transition(held.state, { type: "dwell", fits: true, anchored: false });
+  assert.equal(c.state.hold, "ws:152");
+});
+
+test("the row where a Section starts: its label, or the shelf's first row", () => {
+  const rows = [
+    { key: "shelf/stack", kind: "stack", section: "shelf" },
+    { key: "ws:151/label", kind: "label", section: "ws:151" },
+    { key: "ws:151/foot", kind: "item", section: "ws:151" },
+    { key: "ws:152/label", kind: "label", section: "ws:152" },
+  ];
+  assert.equal(F.anchorRow(rows, "shelf"), "shelf/stack");
+  assert.equal(F.anchorRow(rows, "ws:151"), "ws:151/label");
+  assert.equal(F.anchorRow(rows, "ws:153"), "");
+});
+
+test("an empty workspace that goes while another Section is held leaves the hold to settle", () => {
+  // Hover-open stack A on empty workspace B, click an Item in A: the pointer is on the Dock, A becomes the active Section.
+  const s = run(F.initial(), [{ type: "active", key: "ws:6" }, on, hover("ws:5"), dwell, { type: "active", key: "ws:5" }, { type: "sections", keys: ["ws:5"] }]);
+  assert.deepEqual(s.state.open, []);
+  assert.equal(s.state.hold, "ws:5");
+  // The rebuild has the same rows as before, so the Dock reports the rows settled itself (DockRows.rebuild).
+  const done = F.transition(s.state, { type: "settled" });
   assert.equal(done.state.hold, "");
   assert.deepEqual(done.effects, [{ type: "release" }]);
 });

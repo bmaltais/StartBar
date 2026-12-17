@@ -2572,8 +2572,8 @@ Item {
         // DockGeometry.holdOrigin), so nothing moves under the pointer.
         x: dockRow.holding && !dockRow.vertical ? dockRow.heldAlong : panel.geo.row.x
         y: dockRow.holding && dockRow.vertical ? dockRow.heldAlong : panel.geo.row.y
-        Behavior on x { enabled: dockRow.releasing; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: dockRow.releasing; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: dockRow.releasing && !dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: dockRow.releasing && dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
 
         readonly property bool holding: rowFeed.holdKey !== ""
         // Where the held Section's start was along the bar (panel pixels), and where it is in the row now.
@@ -2583,19 +2583,24 @@ Item {
         readonly property real heldAlong: DockGeometry.holdOrigin(dockRow.holdAnchor, dockRow.holdStart,
           dockRow.vertical ? dockRow.height : dockRow.width, DockGeometry.rowBounds(dockRow.fitOpts))
 
-        // The start of Section `key` in the row now: its label's own part, after the gap.
-        function startOf(key) {
+        // The start along the bar of the row `rowKey` in the row now, after its gap when it is a label; -1 when it has no
+        // delegate.
+        function startOf(rowKey) {
           for (let i = 0; i < repeater.count; i++) {
-            let it = repeater.itemAt(i) as SectionLabel
-            if (it && it.sectionKey === key) return (dockRow.vertical ? it.y : it.x) + it.lead
+            let it = repeater.itemAt(i)
+            if (it && it.key === rowKey) return (dockRow.vertical ? it.y : it.x) + ((it as SectionLabel) ? (it as SectionLabel).lead : 0)
           }
           return -1
         }
 
+        // Where the held Section starts now, so the row follows it as rows open and fold before it.
+        readonly property real heldStartNow: dockRow.holding ? dockRow.startOf(rowFeed.holdRow) : -1
+        onHeldStartNowChanged: if (dockRow.heldStartNow >= 0) dockRow.holdStart = dockRow.heldStartNow
+
         function holdFrom(key) {
           releaseTimer.stop()
           dockRow.releasing = false
-          var start = dockRow.startOf(key)
+          var start = dockRow.startOf(DockFold.anchorRow(rowFeed.rows, key))
           if (start < 0) return
           dockRow.holdStart = start
           dockRow.holdAnchor = (dockRow.vertical ? dockRow.y : dockRow.x) + start
@@ -2625,7 +2630,7 @@ Item {
         // opened Sections some time after it is on none of them.
         readonly property bool pointerHere: {
           var flags = revealState.model.flags
-          return !!(flags.dock || flags.preview || flags.menu || flags.barMenu)
+          return !!(flags.dock || flags.preview || flags.menu || flags.barMenu || flags.drag)
         }
         onPointerHereChanged: rowFeed.dispatch({ type: "dock", on: dockRow.pointerHere })
 
@@ -2780,12 +2785,8 @@ Item {
                 required property int index
                 readonly property var section: (rowFeed.info[sectionLabel.key] || { section: null }).section
                 // Rows are found by key: while a Section opens or folds, rows that are going share the model.
-                readonly property int slotAt: rowFeed.slotIndex[sectionLabel.key] !== undefined ? rowFeed.slotIndex[sectionLabel.key] : -1
-                readonly property var along: dockRow.offsets[sectionLabel.slotAt] ? dockRow.offsets[sectionLabel.slotAt].length : 0
-                // Where this Section's start is while it is the one held (DockFold.js).
-                readonly property bool held: !!sectionLabel.section && rowFeed.holdKey === sectionLabel.section.key
-                readonly property real start: (dockRow.vertical ? sectionLabel.y : sectionLabel.x) + sectionLabel.lead
-                onStartChanged: if (sectionLabel.held) dockRow.holdStart = sectionLabel.start
+                readonly property int slotAt: rowFeed.slotOf(sectionLabel.key)
+                readonly property real along: dockRow.offsets[sectionLabel.slotAt] ? dockRow.offsets[sectionLabel.slotAt].length : 0
                 sectionKey: sectionLabel.section ? sectionLabel.section.key : ""
                 vertical: dockRow.vertical
                 length: sectionLabel.along
@@ -2815,13 +2816,10 @@ Item {
                 required property int index
                 required property bool fresh
                 required property bool leaving
-                readonly property int slotAt: rowFeed.slotIndex[sectionSplit.key] !== undefined ? rowFeed.slotIndex[sectionSplit.key] : -1
                 // A split that is going keeps the length it had.
-                property real known: 0
-                readonly property real along: dockRow.offsets[sectionSplit.slotAt] ? dockRow.offsets[sectionSplit.slotAt].length : sectionSplit.known
-                onAlongChanged: if (!sectionSplit.leaving) sectionSplit.known = sectionSplit.along
+                SlotLength { id: splitLength; slot: rowFeed.slotOf(sectionSplit.key); offsets: dockRow.offsets; leaving: sectionSplit.leaving }
                 vertical: dockRow.vertical
-                length: sectionSplit.along * splitAppear.grow
+                length: splitLength.along * splitAppear.grow
                 opacity: splitAppear.fade
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
@@ -2839,17 +2837,14 @@ Item {
                 required property bool fresh
                 required property bool leaving
                 readonly property var live: rowFeed.info[dockStack.key]
-                readonly property int slotAt: rowFeed.slotIndex[dockStack.key] !== undefined ? rowFeed.slotIndex[dockStack.key] : -1
                 // The Items and the length of a stack that is going are the ones it had.
-                property real known: 0
-                readonly property real along: dockRow.offsets[dockStack.slotAt] ? dockRow.offsets[dockStack.slotAt].length : dockStack.known
-                onAlongChanged: if (!dockStack.leaving) dockStack.known = dockStack.along
+                SlotLength { id: stackLength; slot: rowFeed.slotOf(dockStack.key); offsets: dockRow.offsets; leaving: dockStack.leaving }
                 onLiveChanged: if (dockStack.live) dockStack.items = dockStack.live.items
                 Component.onCompleted: if (dockStack.live) dockStack.items = dockStack.live.items
                 readonly property var section: dockStack.live ? dockStack.live.section : null
                 position: root.taskbar.position
                 vertical: dockRow.vertical
-                length: dockStack.along
+                length: stackLength.along
                 grow: stackAppear.grow
                 fade: stackAppear.fade
                 enabled: !dockStack.leaving

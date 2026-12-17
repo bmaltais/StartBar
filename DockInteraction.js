@@ -17,7 +17,8 @@
 // Revealed once any of the flags below has held for the reveal delay, and
 // Hidden again once none has for the hide delay. `menu` holds the Dock up for
 // a whole Item or Preview menu visit, `barMenu` for the Bar menu's, `startMenu`
-// for the Start menu's and `drag` for a whole drag and `stack` while a Section opened by hover is open (DockFold.js), independent of hover,
+// for the Start menu's, `drag` for a whole drag, and `stack` for as long as a
+// Section opened by hover stays open (DockFold.js), independent of hover,
 // since the pointer leaves both the strip and the Dock then. Each holder has
 // its own flag, so one closing never drops another's hold.
 

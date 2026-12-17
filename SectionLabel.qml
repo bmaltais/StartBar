@@ -66,11 +66,11 @@ Item {
     anchors.fill: body
     hoverEnabled: true
     onContainsMouseChanged: {
-      var p = label.mapToItem(null, mouse.mouseX, mouse.mouseY)
+      var p = mouse.mapToItem(null, mouse.mouseX, mouse.mouseY)
       label.hovered(mouse.containsMouse, p.x, p.y)
     }
     onPositionChanged: function (event) {
-      var p = label.mapToItem(null, event.x, event.y)
+      var p = mouse.mapToItem(null, event.x, event.y)
       label.moved(p.x, p.y)
     }
     onClicked: label.clicked()

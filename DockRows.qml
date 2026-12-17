@@ -14,6 +14,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import "DockFold.js" as Fold
 import "DockModel.js" as DockModel
+import "DockSections.js" as Sections
 import "DockSectionsFeed.js" as Feed
 
 Scope {
@@ -64,6 +65,8 @@ Scope {
   property var foldState: Fold.initial()
   readonly property bool opened: feed.foldState.open.length > 0
   readonly property string holdKey: feed.foldState.hold
+  // The row where the held Section starts (DockFold.anchorRow), "" when none is held.
+  readonly property string holdRow: feed.holdKey ? Fold.anchorRow(feed.rows, feed.holdKey) : ""
   // A Section is opening by hover: take its place on the Dock before the rows change. The hold ends: it will move
   // the row back to where the Dock puts it, so it should do that gently.
   signal opening(string key)
@@ -76,7 +79,7 @@ Scope {
     interval: Fold.DWELL_MS
     onTriggered: {
       var key = feed.foldState.hot
-      feed.dispatch({ type: "dwell", fits: !!key && feed.opensWithin(key) })
+      feed.dispatch({ type: "dwell", fits: !!key && feed.opensWithin(key), anchored: !!key && Fold.anchorRow(feed.rows, key) !== "" })
     }
   }
 
@@ -99,7 +102,7 @@ Scope {
   // Whether opening Section `key` leaves every row inside the bar at the icon size drawn now.
   function opensWithin(key) {
     if (!feed.fits) return true
-    var rows = Feed.foldedRows(feed.sections, true, feed.foldState.open.concat([key]))
+    var rows = Sections.rows(feed.sections, { fold: true, openKeys: feed.foldState.open.concat([key]) })
     return feed.fits(Feed.describe(feed.sections, rows).slotRows)
   }
 
@@ -198,6 +201,11 @@ Scope {
     feed.request()
   }
 
+  // Where row `key` stands in `slotRows` and `offsets` (-1 when it is not one: rows that are going are in the model only).
+  function slotOf(key) {
+    return feed.slotIndex[key] !== undefined ? feed.slotIndex[key] : -1
+  }
+
   // The Items of Section `key`, for a click on its label.
   function itemsOf(key) {
     for (let i = 0; i < feed.sections.length; i++) if (feed.sections[i].key === key) return feed.sections[i].items
@@ -230,7 +238,12 @@ Scope {
       // Omarchy's guest map can change with nothing else drawn differently, and a menu reads it.
       feed.merged = built.merged
       next = "s" + Feed.signature(built.sections, built.rows)
-      if (next === feed.signature) return
+      if (next === feed.signature) {
+        // Nothing changed, so no animation will say the rows settled: a hold waiting for that would wait for ever
+        // (a Section whose open and folded rows are the same, or one that went with no row of its own to leave).
+        if (!goneTimer.running) feed.dispatch({ type: "settled" })
+        return
+      }
       feed.signature = next
     } else {
       built = Feed.classicRows(feed.items)
