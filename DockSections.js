@@ -40,8 +40,6 @@ function idOf(value) {
   return typeof number === "number" && number >= 1 && number <= MAX_ID && number % 1 === 0 ? number : null;
 }
 
-// Omarchy's `monitors/workspaces` (`block<TAB>connector<TAB>identity` per line) as { connector: block }. A line with
-// no connector is a monitor that is not plugged in: skipped, as Omarchy's own bar does.
 // The id of a Section's workspace: a non-zero integer. Positive ids are numbered workspaces (and the only ones
 // that take Pins); negative ones are named workspaces. Anything else is null.
 function sectionIdOf(value) {
@@ -68,6 +66,8 @@ function pinKeyOf(id, merged) {
   return own(merged, id) ? merged[id] : id;
 }
 
+// Omarchy's `monitors/workspaces` (`block<TAB>connector<TAB>identity` per line) as { connector: block }. A line with
+// no connector is a monitor that is not plugged in: skipped, as Omarchy's own bar does.
 function parseMonitorBlocks(text) {
   var blocks = {};
   var lines = String(text || "").split("\n");
