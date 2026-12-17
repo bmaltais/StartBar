@@ -2275,7 +2275,7 @@ Item {
         }
         // A popup window is as big as its menu plus the shadow's room all round.
         function ofPopup(w) {
-          return w.visible ? rect(w.relativeX + root.menuShadow, w.relativeY + root.menuShadow,
+          return w.visible ? rect(w.anchor.rect.x + root.menuShadow, w.anchor.rect.y + root.menuShadow,
             w.implicitWidth - root.menuShadow * 2, w.implicitHeight - root.menuShadow * 2) : null
         }
         var items = []
@@ -2308,11 +2308,11 @@ Item {
             item: ofPopup(contextMenu),
             bar: ofPopup(barMenu),
             // Anchored to the Bar menu, so its place is relative to that window.
-            // (On the right Dock it opens on the menu's left: relativeX is where its
+            // (On the right Dock it opens on the menu's left: anchor.rect.x is where its
             // anchor sits, and the window extends leftward from there.)
-            barSub: barSubMenu.visible ? rect(barMenu.relativeX + barSubMenu.relativeX + root.menuShadow
+            barSub: barSubMenu.visible ? rect(barMenu.anchor.rect.x + barSubMenu.anchor.rect.x + root.menuShadow
               - (barSubMenu.opening.opensLeft ? barSubMenu.implicitWidth : 0),
-              barMenu.relativeY + barSubMenu.relativeY + root.menuShadow,
+              barMenu.anchor.rect.y + barSubMenu.anchor.rect.y + root.menuShadow,
               barSubMenu.implicitWidth - root.menuShadow * 2, barSubMenu.implicitHeight - root.menuShadow * 2) : null,
             preview: ofPopup(previewPopup),
             start: startMenu.visible ? rect(startMenu.x, startMenu.y, startMenu.width, startMenu.height) : null,
@@ -3332,7 +3332,8 @@ Item {
           previewSlideAnim.stop()
           if (visible && root.taskbar.previewSlide) previewSlideAnim.start()
           else slide = 1
-          if (!previewPopup.visible) previewState.send({ type: "previewClosed" })
+          // A turn later: this runs inside the binding that hid the popup, and sending the event there re-enters it.
+          if (!previewPopup.visible) Qt.callLater(function () { previewState.send({ type: "previewClosed" }) })
         }
         onImplicitWidthChanged: if (visible) previewPopup.anchor.updateAnchor()
 
