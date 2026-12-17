@@ -486,8 +486,14 @@ function openedWindow(data) {
 }
 
 // The Window record buildDockItems takes, from one toplevel.
+// A toplevel's tags as a plain array. Quickshell hands `lastIpcObject.tags` over as a list wrapper that
+// `Array.isArray` rejects but that has a length and indexes like an array.
+function tagList(tags) {
+  return tags && typeof tags.length === "number" && typeof tags !== "string" ? Array.prototype.slice.call(tags) : [];
+}
+
 function minimizedFrom(tags) {
-  var list = Array.isArray(tags) ? tags : [];
+  var list = tagList(tags);
   for (var i = 0; i < list.length; i++) {
     var match = /^omarchy-minimized-from-([1-9][0-9]{0,9})$/.exec(String(list[i]));
     if (match) return Number(match[1]);
@@ -515,7 +521,7 @@ function windowFromToplevel(toplevel, openedAt) {
     pinned: !!info.pinned,
     // On one of Omarchy's window-mode (floating) workspaces, where a Window the
     // mode left tiled (a maximized one) is still one of its Windows.
-    windowMode: Array.isArray(info.tags) && info.tags.indexOf("omarchy-floating-workspace") >= 0,
+    windowMode: tagList(info.tags).indexOf("omarchy-floating-workspace") >= 0,
     // The workspace id Omarchy's minimize tag says this Window came from (DockSections.js puts it back in that Section), or null.
     minimizedFrom: minimizedFrom(info.tags),
   };
@@ -718,6 +724,7 @@ if (typeof module !== "undefined" && module.exports) {
     windowActions: windowActions,
     movedPlacements: movedPlacements,
     menuFor: menuFor,
+    tagList: tagList,
     windowsOf: windowsOf,
     nextWindow: nextWindow,
     appIdOf: appIdOf,

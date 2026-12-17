@@ -83,10 +83,10 @@ var STACK_MAX = 3;
 var LABEL_GLYPH = 0.3;
 var LABEL_LINE = 0.5;
 var LABEL_PAD = 8;
-// A label that follows another Section is set apart from it by a gap of SECTION_GAP of the icon size, so it reads
+// A label that follows another Section is set apart from it by a gap of SECTION_GAP of the icon size (three quarters), so it reads
 // as the start of the next Section and not as the end of the last (a row carries `gap: true`; the gap is the first
 // part of the label's own slot, `labelLead`).
-var SECTION_GAP = 0.5;
+var SECTION_GAP = 0.75;
 // A split is a 1 px divider with 4 px either side.
 var SPLIT_LENGTH = 9;
 

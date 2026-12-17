@@ -32,7 +32,6 @@ import "DockShowDesktop.js" as DockShowDesktop
 import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
 import "DockSectionActions.js" as DockSectionActions
-import "HiddenWindows.js" as HiddenWindows
 
 Item {
   id: root
@@ -301,8 +300,6 @@ Item {
         let raise = DockHyprland.raiseWindow(event.data)
         if (raise) Quickshell.execDetached(raise)
       }
-      // Omarchy's minimize tags the Window, then moves it; its tags are only read with the toplevels.
-      if (event.name === "movewindowv2" && HiddenWindows.movedToMinimized(event.data)) Hyprland.refreshToplevels()
       if (event.name === "openwindow") {
         let opened = DockModel.openedWindow(event.data)
         let app = opened.class ? root.resolveApp({ class: opened.class }) : null

@@ -181,13 +181,6 @@ test("kind names how a workspace hides a Window", () => {
   assert.equal(Hidden.isSpecial("3"), false);
 });
 
-test("movedToMinimized spots a move onto the minimized workspace in a movewindowv2 event", () => {
-  assert.equal(Hidden.movedToMinimized("5c1f2a,-98,special:minimized"), true);
-  assert.equal(Hidden.movedToMinimized("5c1f2a,2,2"), false);
-  assert.equal(Hidden.movedToMinimized("5c1f2a,-99,special:scratchpad"), false);
-  assert.equal(Hidden.movedToMinimized(""), false);
-});
-
 test("the click path and Show desktop share one place() and one state file", () => {
   assert.ok(Hidden.RESTORE.startsWith(Hidden.PLACE));
   assert.ok(showDesktop()[2].includes(Hidden.PLACE));

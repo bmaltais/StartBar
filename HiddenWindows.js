@@ -36,14 +36,6 @@ function isSpecial(workspace) {
   return kind(workspace) !== "visible";
 }
 
-// Whether a "movewindowv2" event's data ("address,workspaceId,workspaceName") sends a Window to the minimized
-// workspace. Omarchy tags the Window (`omarchy-minimized-from-<id>`) just before that move, and Quickshell only
-// reads a Window's tags when it fetches its toplevels, so the Dock asks again on this move.
-function movedToMinimized(data) {
-  var parts = String(data).split(",");
-  return parts.slice(2).join(",") === MINIMIZED;
-}
-
 // Hyprland creates a special workspace on the focused monitor, so a monitor's
 // own workspace keeps its Windows on that monitor.
 function showDesktopWorkspace(monitorId) {
@@ -106,7 +98,7 @@ var RESTORE = PLACE + "restore() { "
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     SPECIAL_PREFIX: SPECIAL_PREFIX, SCRATCHPAD: SCRATCHPAD, MINIMIZED: MINIMIZED, SHOWDESKTOP: SHOWDESKTOP,
-    kind: kind, isSpecial: isSpecial, movedToMinimized: movedToMinimized, showDesktopWorkspace: showDesktopWorkspace,
+    kind: kind, isSpecial: isSpecial, showDesktopWorkspace: showDesktopWorkspace,
     STATE: STATE, SWEEP: SWEEP, COLUMNS: COLUMNS, ROWS_JQ: ROWS_JQ, HIDDEN_JQ: HIDDEN_JQ, PLACE: PLACE, RESTORE: RESTORE,
   };
 }
