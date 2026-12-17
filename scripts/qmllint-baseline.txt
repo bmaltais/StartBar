@@ -1,4 +1,3 @@
-IconResolver.qml	confusing-expression-statement	Expression statement has no obvious effect.
 MonitorPicker.qml	import	Failed to import qs.Commons. Are your import paths set up properly?
 MonitorPicker.qml	import	Warnings occurred while importing module "qs.Commons":
 MonitorPicker.qml	unqualified	Style
