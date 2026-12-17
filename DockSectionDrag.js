@@ -105,6 +105,8 @@ function planMoves(routes, windows, workspace, now) {
 // { rows, sections, from, to, view ({ pins, workspacePins }), merged (Omarchy's guests), routes, now }.
 function plan(input) {
   var out = { intent: null, workspace: 0, addresses: [], routes: input.routes || {} };
+  // A drag that ends where it started changes nothing: not even an unpinned first Window gets a Pin.
+  if (input.from === input.to) return out;
   var row = input.rows[input.from];
   var target = dropTarget(input.rows, input.sections, input.from, input.to);
   if (!row || !row.item || target.kind === "none") return out;
@@ -121,8 +123,11 @@ function plan(input) {
     }
   }
   var source = sectionOf(input.sections, row.section);
-  if (target.kind === "workspace" && !sameSection && source && source.kind !== "shelf") {
-    var moves = planMoves(input.routes, DockModel.windowsOf(item), target.id, input.now);
+  if (target.kind === "workspace" && !sameSection && source && source.kind === "workspace") {
+    // Only the Windows in view in the source Section move: a minimized or Show-desktop Window sits on a special
+    // workspace (it stays hidden and keeps Omarchy's minimized tag), and the scratchpad's are not the Section's to move.
+    var shown = DockModel.windowsOf(item).filter(function (window) { return window.workspaceId === source.id; });
+    var moves = planMoves(input.routes, shown, target.id, input.now);
     out.workspace = target.id;
     out.addresses = moves.addresses;
     out.routes = moves.routes;

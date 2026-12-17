@@ -153,6 +153,44 @@ test("a Window on its way (a lagging snapshot) is not moved twice, and a drop ba
   assert.deepEqual(D.planMoves({}, [{ id: "not hex", workspaceId: 151 }], 153, 1000).addresses, []);
 });
 
+const hiddenWin = (cls, workspace, workspaceId) => {
+  counter += 1;
+  return { id: "0x" + counter.toString(16), class: cls, workspace, workspaceId, monitor: "DVI-I-1", openedAt: counter };
+};
+
+test("a drop moves only the Windows in view in the Item's Section: minimized and Show-desktop Windows stay, the Pin moves", () => {
+  const minimized = hiddenWin("mail", "special:minimized", -98);
+  const shown = hiddenWin("mail", "special:showdesktop1", -99);
+  const windows = [win("foot", 151), minimized, win("mail", 151), shown, win("firefox", 153)];
+  const fix = build(windows, { workspacePins: { 151: ["mail"] }, origins: { [minimized.id]: 151, [shown.id]: 151 }, grouped: true });
+  const plan = drop(fix, keyOf(fix, "mail"), keyOf(fix, "firefox"));
+  assert.deepEqual(plan.intent, { type: "pinAppTo", appId: "mail", target: 153, index: 0 });
+  assert.deepEqual(plan.addresses, [windows[2].id]);
+  // Only hidden Windows: the Pin moves, no Window does
+  const lone = hiddenWin("mail", "special:minimized", -98);
+  const only = build([lone, win("firefox", 153)], { workspacePins: { 151: ["mail"] }, origins: { [lone.id]: 151 } });
+  const alone = drop(only, keyOf(only, "mail"), keyOf(only, "firefox"));
+  assert.equal(alone.intent.target, 153);
+  assert.deepEqual(alone.addresses, []);
+});
+
+test("an Item of the scratchpad Section moves no Window", () => {
+  const windows = [hiddenWin("mail", "special:magic", -99), win("firefox", 153)];
+  const fix = build(windows, { workspacePins: {} });
+  const plan = drop(fix, keyOf(fix, "mail"), keyOf(fix, "firefox"));
+  assert.deepEqual(plan.addresses, []);
+});
+
+test("a drag that ends where it started writes and moves nothing, even for an unpinned first Window", () => {
+  const windows = [win("foot", 151), win("mail", 151)];
+  const fix = build(windows, { workspacePins: {} });
+  const key = keyOf(fix, "foot");
+  const plan = drop(fix, key, key);
+  assert.equal(plan.intent, null);
+  assert.deepEqual(plan.addresses, []);
+  assert.equal(plan.workspace, 0);
+});
+
 test("the scratchpad and named workspaces take no drop", () => {
   const windows = [win("foot", 151), { id: "0xff", class: "mail", workspace: "special:magic", workspaceId: -99, monitor: "DVI-I-1", openedAt: 99 }];
   const fix = build(windows, { workspacePins: {} });
