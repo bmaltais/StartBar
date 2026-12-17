@@ -66,15 +66,3 @@ StartMenuView.qml	missing-property	Member "foreground" not found on type "QQuick
 StartMenuView.qml	missing-property	Member "popups" not found on type "QQuickColor"
 StartMenuView.qml	unqualified	Style
 StartMenuView.qml	unqualified	Util
-StartMenuView.qml	unqualified	allList
-StartMenuView.qml	unqualified	avatarMask
-StartMenuView.qml	unqualified	home
-StartMenuView.qml	unqualified	overlayColumn
-StartMenuView.qml	unqualified	pinGhost
-StartMenuView.qml	unqualified	pinGhostSettle
-StartMenuView.qml	unqualified	pinHoldTimer
-StartMenuView.qml	unqualified	pinProbe
-StartMenuView.qml	unqualified	pinnedGrid
-StartMenuView.qml	unqualified	recommendedGrid
-StartMenuView.qml	unqualified	resultList
-StartMenuView.qml	unqualified	startMenu
