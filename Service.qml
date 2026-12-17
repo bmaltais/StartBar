@@ -33,6 +33,7 @@ import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
 import "DockSectionActions.js" as DockSectionActions
 import "DockFold.js" as DockFold
+import "DockSectionDrag.js" as DockSectionDrag
 
 Item {
   id: root
@@ -51,6 +52,9 @@ Item {
   // so the drop's own refresh (immediate for a Window Item, via the
   // settings write's reload for a Pin) is never the one that gets skipped.
   property bool dragInProgress: false
+  // Windows a drop moved to another workspace, for two seconds (DockSectionDrag.planMoves): a snapshot that lags
+  // behind Hyprland must not have them moved twice.
+  property var moveRoutes: ({})
 
   // Icon size and auto-hide timing (SPEC.md "How the Dock behaves" and
   // "Configuration"): read from the Dock's own entry in the shell config
@@ -213,7 +217,16 @@ Item {
       dockSettings.pendingEntry = next
       var written = root.shell.updateEntryInline(dockSettings.pluginId, next)
       if (!written) dockSettings.pendingEntry = null
+      // A drop shows where its Pin went now, not once the file has been read back.
+      else if (intent.type === "pinAppTo") dockSettings.showPins(next)
       return written
+    }
+
+    function showPins(entry) {
+      var view = DockConfig.effectiveView(entry)
+      dockSettings.pins = view.pins
+      dockSettings.allPins = view.allPins
+      dockSettings.workspacePins = view.workspacePins
     }
   }
 
@@ -607,6 +620,16 @@ Item {
     dockSettings.placements = dropped.pins
     dockSettings.apply({ type: "setPlacements", placements: dropped.pins })
     dockState.refresh()
+  }
+
+  // A drop in Sections mode (DockSectionDrag.plan): the Pin is written first, and only once that has been written do
+  // the Item's Windows follow it to the Section's workspace, without the focus following them.
+  function dropInSections(plan) {
+    if (plan.intent && !dockSettings.apply(plan.intent)) return
+    var command = DockHyprland.moveWindows(plan.workspace, plan.addresses)
+    if (!command) return
+    root.moveRoutes = plan.routes
+    Quickshell.execDetached(command)
   }
 
   // Drag out of the Dock, for an Item whose App is pinned (docs/SPEC.md
@@ -2548,6 +2571,8 @@ Item {
         resolveApp: root.resolveApp
         resolveAppById: root.resolveAppById
         fold: !!root.taskbar.foldSections
+        // A drag keeps the rows as they are (DockRows.qml).
+        frozen: root.dragInProgress && rowFeed.sectionsMode
         fits: function (rows) { return DockGeometry.fitsAt(dockRow.fitOpts, rows, dockRow.iconSize) }
         // A Section opened by hover holds the Dock up, with the pointer on it or not (DockFold.js).
         onOpenedChanged: revealState.set("stack", rowFeed.opened)
@@ -2572,6 +2597,9 @@ Item {
         // DockGeometry.holdOrigin), so nothing moves under the pointer.
         x: dockRow.holding && !dockRow.vertical ? dockRow.heldAlong : panel.geo.row.x
         y: dockRow.holding && dockRow.vertical ? dockRow.heldAlong : panel.geo.row.y
+        // A held row moves under a drag that rests: the slot under the ghost is worked out again.
+        onXChanged: dockRow.updateDragPreview()
+        onYChanged: dockRow.updateDragPreview()
         Behavior on x { enabled: dockRow.releasing && !dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
         Behavior on y { enabled: dockRow.releasing && dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
 
@@ -2686,19 +2714,29 @@ Item {
         // Row) is what the pointer drags; dragGhost shows the Item in its
         // place, a little bigger than the rest and stopping at the first
         // and last slot; the Items between the two slots step aside by
-        // dragShift, so the gap shows where a drop would land. dragKey
+        // DragShift, so the gap shows where a drop would land. dragKey
         // empty means "no drag in progress".
         property var drag: DockInteraction.initialDrag()
         readonly property string dragKey: dockRow.drag.key
         // True from the drop until the Items have been reordered, so their
-        // dragShift snaps back to 0 instead of gliding against the reorder.
+        // DragShift snaps back to 0 instead of gliding against the reorder.
         property bool dropping: false
 
-        function indexOfKey(items, key) {
-          for (let i = 0; i < items.length; i++) {
-            if (items[i].key === key) return i
+        // The rows changed under a drag (a Section sprang open): the dragged row has a new slot, and so may the
+        // one under the ghost. slotIndex is the last thing a rebuild sets.
+        Connections {
+          target: rowFeed
+          function onSlotIndexChanged() {
+            if (!dockRow.dragKey) return
+            var from = rowFeed.slotOf(dockRow.dragKey)
+            // The dragged row is gone from the rows: its delegate goes too, and nothing could drop it.
+            if (from < 0) {
+              dockRow.cancelDrag()
+              return
+            }
+            dockRow.drag = DockInteraction.dragRebase(dockRow.drag, from)
+            dockRow.updateDragPreview()
           }
-          return -1
         }
 
         // Recomputed from dragGhost's own position (docs/SPEC.md "Input")
@@ -2710,6 +2748,10 @@ Item {
           var f = DockInteraction.onAxis(dockRow.vertical, dockRow.ghostCenter(), dockRow.rect())
           dockRow.drag = DockInteraction.dragMove(dockRow.drag, f.ghost, f.row,
             dockRow.offsets, dockRow.iconSize)
+          // A folded Section the ghost rests on springs open (DockFold.js), unless the drop would be a drag-out.
+          if (rowFeed.sectionsMode) {
+            rowFeed.dispatch({ type: "dragOver", key: dockRow.drag.outside ? "" : DockSectionDrag.springTarget(rowFeed.rows, dockRow.drag.to) })
+          }
           var along = DockInteraction.clampGhostX(dockRow.vertical ? dragProbe.y : dragProbe.x, f.row,
             dockRow.offsets, dockRow.vertical ? dragProbe.height : dragProbe.width)
           dragGhost.x = dockRow.vertical ? dragProbe.x : along
@@ -2734,17 +2776,27 @@ Item {
         // included, falls back to dockState.items' own order. Drag state
         // (root.dragInProgress included) clears first, so the refresh
         // placeItem/unpinFromDrag triggers isn't the one dockState.refresh's
-        // own drag guard skips.
+        // own drag guard skips. With Sections a drop onto a Section or the
+        // shelf pins the App there and takes its Windows along
+        // (DockSectionDrag.plan, root.dropInSections), not placeItem.
         function finishDrag(item) {
+          // The rows changed under the drag and the dragged row is no longer in its slot: a drop would act on another row.
+          if (!DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
+            dockRow.cancelDrag()
+            return
+          }
           var f = DockInteraction.onAxis(dockRow.vertical, dockRow.ghostCenter(), dockRow.rect())
           var decision = DockInteraction.dragDrop(dockRow.drag, f.ghost, f.row,
             dockRow.iconSize, { pinned: item.kind === "pin" || !!item.pinned })
 
           var from = dockRow.drag.from
-          dockRow.dropping = true
-          dockRow.drag = DockInteraction.initialDrag()
-          revealState.set("drag", false)
-          root.dragInProgress = false
+          var rowKey = dockRow.dragKey
+          var plan = rowFeed.sectionsMode && decision.action === "reorder" ? DockSectionDrag.plan({
+            rows: rowFeed.rows, sections: rowFeed.sections, from: from, to: decision.index,
+            view: { pins: dockSettings.pins, workspacePins: dockSettings.workspacePins },
+            merged: rowFeed.merged, routes: root.moveRoutes, now: Date.now(),
+          }) : null
+          dockRow.endDrag()
 
           // The ghost settles into the slot the Item now has, then gives way
           // to it; a drag-out has no slot to settle into.
@@ -2754,14 +2806,39 @@ Item {
           } else {
             let slot = decision.action === "reorder" ? decision.index : from
             let start = DockInteraction.landingStart(dockRow.offsets, from, slot)
-            dockRow.settlingKey = item.key
+            dockRow.settlingKey = rowKey
             settleX.to = dockRow.vertical ? dockRow.dragHomeX : dockRow.x + start
             settleY.to = dockRow.vertical ? dockRow.y + start : dockRow.dragHomeY
             dragGhost.scale = 1
             settle.restart()
-            if (decision.action === "reorder") root.placeItem(item, decision.index)
+            if (plan) root.dropInSections(plan)
+            else if (decision.action === "reorder") root.placeItem(item, decision.index)
+          }
+        }
+
+        // The drag is over, dropped or not: its state, the Dock's holds and the Section the ghost rested on go. The
+        // Items' DragShift snaps back instead of gliding against the reorder that follows.
+        function endDrag() {
+          dockRow.dropping = true
+          dockRow.drag = DockInteraction.initialDrag()
+          revealState.set("drag", false)
+          root.dragInProgress = false
+          if (rowFeed.sectionsMode) {
+            rowFeed.dispatch({ type: "dragOver", key: "" })
+            // The Windows that changed while the rows were held are read now.
+            dockState.refresh()
           }
           Qt.callLater(function () { dockRow.dropping = false })
+        }
+
+        // A drag that did not end in a drop (the grab was cancelled, or the dragged row went from the Dock): nothing is
+        // pinned, moved or reordered, and the ghost goes.
+        function cancelDrag() {
+          dockRow.endDrag()
+          settle.stop()
+          dockRow.settlingKey = ""
+          dragGhost.visible = false
+          dragGhost.scale = 1
         }
 
         // The Item whose ghost is still settling into its slot, and where the
@@ -2788,6 +2865,7 @@ Item {
                 readonly property int slotAt: rowFeed.slotOf(sectionLabel.key)
                 readonly property real along: dockRow.offsets[sectionLabel.slotAt] ? dockRow.offsets[sectionLabel.slotAt].length : 0
                 sectionKey: sectionLabel.section ? sectionLabel.section.key : ""
+                transform: DragShift { slot: sectionLabel.slotAt; drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
                 vertical: dockRow.vertical
                 length: sectionLabel.along
                 lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.slotAt] || {}, dockRow.iconSize)
@@ -2819,6 +2897,7 @@ Item {
                 // A split that is going keeps the length it had.
                 SlotLength { id: splitLength; slot: rowFeed.slotOf(sectionSplit.key); offsets: dockRow.offsets; leaving: sectionSplit.leaving }
                 vertical: dockRow.vertical
+                transform: DragShift { slot: rowFeed.slotOf(sectionSplit.key); drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
                 length: splitLength.along * splitAppear.grow
                 opacity: splitAppear.fade
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
@@ -2844,6 +2923,7 @@ Item {
                 readonly property var section: dockStack.live ? dockStack.live.section : null
                 position: root.taskbar.position
                 vertical: dockRow.vertical
+                transform: DragShift { slot: rowFeed.slotOf(dockStack.key); drag: dockRow.drag; offsets: dockRow.offsets; spacing: dockRow.spacing; vertical: dockRow.vertical; animated: !dockRow.dropping }
                 length: stackLength.along
                 grow: stackAppear.grow
                 fade: stackAppear.fade
@@ -2892,6 +2972,8 @@ Item {
                   if (dockItem.live) dockItem.modelData = dockItem.live
                   if (dockItem.liveRow) dockItem.section = dockItem.liveRow.section
                 }
+                // Its MouseArea would have ended the drag; a drag whose delegate is gone never gets a drop.
+                Component.onDestruction: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                 readonly property bool active: dockItem.modelData.active
                 readonly property bool attention: dockItem.modelData.attention
@@ -2906,17 +2988,15 @@ Item {
                 enabled: !dockItem.leaving
                 opacity: (dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1) * itemAppear.fade
 
-                // Items the dragged one has passed step aside by one slot, and a
+                // Rows the dragged one has passed step aside by its length, and a
                 // pressed Item shrinks a little before it is lifted.
-                property real dragShift: dockRow.dragKey !== ""
-                  ? DockInteraction.slotShift(dockRow.drag, dockItem.index, dockRow.offsets, dockRow.spacing) : 0
-                Behavior on dragShift {
-                  enabled: !dockRow.dropping
-                  NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                }
-                transform: Translate {
-                  x: dockRow.vertical ? 0 : dockItem.dragShift
-                  y: dockRow.vertical ? dockItem.dragShift : 0
+                transform: DragShift {
+                  slot: rowFeed.slotOf(dockItem.key)
+                  drag: dockRow.drag
+                  offsets: dockRow.offsets
+                  spacing: dockRow.spacing
+                  vertical: dockRow.vertical
+                  animated: !dockRow.dropping
                 }
                 scale: (mouseArea.pressedButtons & Qt.LeftButton) && dockRow.dragKey === "" ? 0.88 : 1
                 Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
@@ -3066,8 +3146,7 @@ Item {
 
                     onPressed: function (mouse) {
                       dockItem.wasDragged = false
-                      // Drag is off in Sections mode (an Item's place there is its workspace's).
-                      if (mouse.button !== Qt.LeftButton || rowFeed.sectionsMode) {
+                      if (mouse.button !== Qt.LeftButton) {
                         mouseArea.drag.target = null
                         return
                       }
@@ -3094,13 +3173,16 @@ Item {
                         dockItem.wasDragged = true
                         root.dragInProgress = true
                         revealState.set("drag", true)
-                        dockRow.drag = DockInteraction.dragStart(dockItem.modelData.key, dockRow.indexOfKey(dockState.items, dockItem.modelData.key))
+                        dockRow.drag = DockInteraction.dragStart(dockItem.key, rowFeed.slotOf(dockItem.key))
                         dragGhost.visible = true
                         dragGhost.scale = 1.15
-                      } else if (dockRow.dragKey === dockItem.modelData.key) {
+                      } else if (dockRow.dragKey === dockItem.key) {
                         dockRow.finishDrag(dockItem.modelData)
                       }
                     }
+
+                    // The grab was taken from the MouseArea (a popup opened, the Dock went): no drop, in either mode.
+                    onCanceled: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                     onClicked: function (mouse) {
                       if (dockItem.wasDragged) return

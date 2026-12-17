@@ -121,6 +121,17 @@ function focusWindowAndWarp(address) {
   return Script.argv(script, normalized);
 }
 
+// Move Windows to a numbered workspace without following them (a drop of an Item on another Section). `addresses` are
+// the Windows' (normalized here); the workspace goes in as an argument, never into the script.
+function moveWindows(workspace, addresses) {
+  var list = (addresses || []).map(Script.normalizedAddress).filter(function (address) { return address !== null; });
+  if (typeof workspace !== "number" || workspace < 1 || workspace % 1 !== 0 || list.length === 0) return null;
+  // A Window maximized or full screen on the target workspace is taken out of that state first, as Move to monitor does.
+  var script = "ws=\"$1\"; shift; " + Script.unsetFullscreenOn("$ws", "") + "; for a in \"$@\"; do "
+    + Script.moveToWorkspace("$ws", "$a") + "; done";
+  return Script.argv(script, [String(workspace)].concat(list));
+}
+
 function closeWindow(address) {
   var normalized = Script.normalizedAddress(address);
   if (!normalized) return null;
@@ -282,6 +293,7 @@ if (typeof module !== "undefined" && module.exports) {
     rescueWindows: rescueWindows,
     focusWindowAndWarp: focusWindowAndWarp,
     closeWindow: closeWindow,
+    moveWindows: moveWindows,
     windowAction: windowAction,
     windowActionIds: Object.keys(WINDOW_ACTIONS),
     peekWindow: peekWindow,

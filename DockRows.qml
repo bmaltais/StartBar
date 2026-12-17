@@ -31,6 +31,11 @@ Scope {
   property var resolveApp: null
   property var resolveAppById: null
   property bool fold: false
+  // A drag is on (Service.qml: `dragInProgress`): the rows stay as they are, so the delegate under the pointer is not torn
+  // down and nothing moves under the ghost. Only a Section springing open to take the drop (DockFold.js) changes them;
+  // what else came in meanwhile is built once the drag is over.
+  property bool frozen: false
+  property bool stale: false
   // Do these slot rows fit the bar at the icon size drawn now? (Service.qml: a Section opens, or its animation runs, only if so.)
   property var fits: null
 
@@ -83,6 +88,16 @@ Scope {
     }
   }
 
+  // A dragged Item rests on a folded Section: it springs open.
+  Timer {
+    id: springTimer
+    interval: Fold.SPRING_MS
+    onTriggered: {
+      var key = feed.foldState.over
+      feed.dispatch({ type: "spring", fits: !!key && feed.opensWithin(key), anchored: !!key && Fold.anchorRow(feed.rows, key) !== "" })
+    }
+  }
+
   Timer {
     id: leaveTimer
     interval: Fold.LEAVE_MS
@@ -119,6 +134,8 @@ Scope {
     feed.foldState = result.state
     if (result.timers.dwell === "start") dwellTimer.restart()
     else if (result.timers.dwell === "stop") dwellTimer.stop()
+    if (result.timers.spring === "start") springTimer.restart()
+    else if (result.timers.spring === "stop") springTimer.stop()
     if (result.timers.leave === "start") leaveTimer.restart()
     else if (result.timers.leave === "stop") leaveTimer.stop()
     var changed = effects.some(function (effect) { return effect.type === "open" || effect.type === "close" })
@@ -170,10 +187,16 @@ Scope {
   // Without folding, nothing is open and nothing waits.
   function resetFold() {
     dwellTimer.stop()
+    springTimer.stop()
     leaveTimer.stop()
     feed.foldState = Fold.initial()
   }
 
+  onFrozenChanged: {
+    if (feed.frozen || !feed.stale) return
+    feed.stale = false
+    feed.request()
+  }
   onSectionsModeChanged: {
     if (!feed.sectionsMode) feed.resetFold()
     feed.request()
@@ -214,6 +237,10 @@ Scope {
 
   // `animate`: a Section is opening or folding, so the rows that go leave gently and the ones that come grow.
   function rebuild(animate) {
+    if (feed.frozen && !animate) {
+      feed.stale = true
+      return
+    }
     var built
     var next
     if (feed.sectionsMode) {
