@@ -545,14 +545,14 @@ Item {
 
   // Left click on an Item (`section` is null in classic mode).
   function itemClick(item, section) {
-    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews)
+    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews, reorder.busy)
     if (action.type === "focus") root.focusWindow(action.address)
     else if (action.type === "launch") root.launchFrom(section, item.app)
   }
 
   // Left click on a Section's label.
   function sectionLabelClick(section, items) {
-    var action = DockSectionActions.labelClick(section, items)
+    var action = DockSectionActions.labelClick(section, items, reorder.busy)
     if (action.type !== "workspace") return
     if (action.launch.length > 0) {
       root.launchAfterSwitch(action.target, action.launch.map(function (item) { return { app: item.app } }))
@@ -646,13 +646,17 @@ Item {
     onTriggered: root.noteText = ""
   }
 
+  function say(text) {
+    root.noteText = text
+    noteTimer.restart()
+  }
+
   ReorderRunner {
     id: reorder
-    onPins: function (path) { dockSettings.apply({ type: "rotateWorkspacePins", path: path }) }
-    onNotice: function (text) {
-      root.noteText = text
-      noteTimer.restart()
+    onPins: function (path) {
+      if (!dockSettings.apply({ type: "rotateWorkspacePins", path: path })) root.say("Workspaces were reordered, but their Pins could not be saved")
     }
+    onNotice: function (text) { root.say(text) }
   }
 
   // Drag out of the Dock, for an Item whose App is pinned (docs/SPEC.md
@@ -2820,8 +2824,9 @@ Item {
         // shelf pins the App there and takes its Windows along
         // (DockSectionDrag.plan, root.dropInSections), not placeItem.
         function finishDrag(item) {
-          // The rows changed under the drag and the dragged row is no longer in its slot: a drop would act on another row.
-          if (!DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
+          // The rows changed under the drag and the dragged row is no longer in its slot, or a workspace reorder is
+          // running and the rows still carry the old ids: a drop would act on another row, or another workspace.
+          if (reorder.busy || !DockInteraction.dragRowHeld(dockRow.drag, rowFeed.rows)) {
             dockRow.cancelDrag()
             return
           }
@@ -2871,9 +2876,13 @@ Item {
           Qt.callLater(function () { dockRow.dropping = false })
         }
 
-        // A drag that did not end in a drop (the grab was cancelled, or the dragged row went from the Dock): nothing is
-        // pinned, moved or reordered, and the ghost goes.
+        // A drag or a lift that did not end in a drop (the grab was cancelled, or the dragged row or its delegate went from
+        // the Dock): nothing is pinned, moved or reordered, and the ghost goes. The one way out of either.
         function cancelDrag() {
+          if (dockRow.liftLive) {
+            dockRow.cancelLift()
+            return
+          }
           dockRow.endDrag()
           settle.stop()
           dockRow.settlingKey = ""
@@ -2886,6 +2895,8 @@ Item {
         // follow the pointer and the Sections it passes step aside (DragShift); a release on a valid place hands the path to
         // `reorder`, any other release puts everything back.
         property var liftPlan: null
+        // The label that holds the pointer's grab, for as long as `liftLive`.
+        property var liftLabel: null
         property var lift: null
         property bool liftLive: false
         // Where the press took the label, from its origin, in the Dock panel's pixels.
@@ -2895,6 +2906,7 @@ Item {
         // The press on a label (its own pixels x, y): whether this label can be lifted at all.
         function beginLift(label, sectionKey, x, y) {
           dockRow.liftPlan = null
+          dockRow.liftLabel = null
           if (!rowFeed.sectionsMode || reorder.busy || dockRow.dragKey !== "" || dockRow.liftLive) return false
           var origin = label.mapToItem(dockRow.parent, 0, 0)
           var press = label.mapToItem(dockRow.parent, x, y)
@@ -2906,6 +2918,7 @@ Item {
             rows: rowFeed.rows, sections: rowFeed.sections, offsets: dockRow.offsets, spacing: dockRow.spacing,
             key: sectionKey, grab: dockRow.vertical ? dockRow.grabY : dockRow.grabX,
           })
+          dockRow.liftLabel = label
           return dockRow.liftPlan !== null
         }
 
@@ -3031,6 +3044,8 @@ Item {
                 onLiftStarted: dockRow.startLift()
                 onLiftEnded: dockRow.finishLift()
                 onLiftCanceled: dockRow.cancelLift()
+                // A label that goes with its lift on (its row went, the Dock went, Sections were turned off) frees the Docks.
+                Component.onDestruction: if (dockRow.liftLive && dockRow.liftLabel === sectionLabel) dockRow.cancelDrag()
                 vertical: dockRow.vertical
                 length: sectionLabel.along
                 lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.slotAt] || {}, dockRow.iconSize)
@@ -3316,7 +3331,8 @@ Item {
 
                     onPressed: function (mouse) {
                       dockItem.wasDragged = false
-                      if (mouse.button !== Qt.LeftButton) {
+                      // Only a left press drags, and not while a workspace reorder runs (the rows carry the old ids).
+                      if (mouse.button !== Qt.LeftButton || reorder.busy) {
                         mouseArea.drag.target = null
                         return
                       }
@@ -3355,7 +3371,8 @@ Item {
                     onCanceled: if (dockRow.dragKey === dockItem.key) dockRow.cancelDrag()
 
                     onClicked: function (mouse) {
-                      if (dockItem.wasDragged) return
+                      // The menu's Pin rows and a launch name Sections by the ids they had before the reorder.
+                      if (dockItem.wasDragged || reorder.busy) return
                       if (mouse.button === Qt.RightButton) {
                         // Drop any hover preview first, so the menu never shows over it.
                         previewState.dismiss()

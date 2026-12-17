@@ -1,6 +1,6 @@
 // Runs the commands of a workspace reorder (DockReorderFlow.js decides what runs next and what to say): reading the
 // facts, the renumbering, the layout files, Omarchy's bar. `busy` holds the Dock's rows from the drop until the new order
-// has settled; a guard frees them whatever happens. The Pins are the caller's to write (`pins`), as is telling the user
+// has settled; a guard per phase (DockReorderFlow.js) frees them whatever happens. The Pins are the caller's to write (`pins`), as is telling the user
 // (`notice`).
 import QtQuick
 import Quickshell
@@ -31,8 +31,10 @@ Scope {
   function send(event) {
     var result = Flow.transition(runner.flow, event)
     runner.flow = result.state
-    if (result.timers.guard === "start") guard.restart()
-    else if (result.timers.guard === "stop") guard.stop()
+    if (typeof result.timers.guard === "number") {
+      guard.interval = result.timers.guard
+      guard.restart()
+    } else if (result.timers.guard === "stop") guard.stop()
     if (result.timers.settle === "start") settle.restart()
     else if (result.timers.settle === "stop") settle.stop()
     for (let i = 0; i < result.effects.length; i++) runner.run(result.effects[i])
@@ -55,9 +57,9 @@ Scope {
     }
   }
 
+  // The guard of the phase the flow is in (its interval is set when it is started).
   Timer {
     id: guard
-    interval: Flow.GUARD_MS
     onTriggered: runner.send({ type: "timeout" })
   }
 
@@ -67,45 +69,39 @@ Scope {
     onTriggered: runner.send({ type: "settled" })
   }
 
-  Process {
+  // One command at a time: `start(argv)` runs it, and `finished(text)` says what it printed once it has ended.
+  component Step: Process {
+    id: step
+    signal finished(string text)
+    function start(argv) {
+      step.command = argv
+      step.running = true
+    }
+    stdout: StdioCollector {
+      onStreamFinished: step.finished(this.text)
+    }
+  }
+
+  Step {
     id: facts
-    function start(argv) {
-      facts.command = argv
-      facts.running = true
-    }
-    stdout: StdioCollector {
-      onStreamFinished: runner.send({ type: "facts", text: this.text })
-    }
+    onFinished: function (text) { runner.send({ type: "facts", text: text }) }
   }
 
-  Process {
+  Step {
     id: renumber
-    function start(argv) {
-      renumber.command = argv
-      renumber.running = true
-    }
-    stdout: StdioCollector {
-      onStreamFinished: runner.send({ type: "ran", text: this.text })
-    }
+    onFinished: function (text) { runner.send({ type: "ran", text: text }) }
   }
 
-  Process {
+  Step {
     id: layouts
-    function start(argv) {
-      layouts.command = argv
-      layouts.running = true
-    }
-    stdout: StdioCollector {
-      onStreamFinished: runner.send({ type: "layouts", ok: Flow.lastLine(this.text) === "ok" })
+    onFinished: function (text) {
+      var line = Flow.lastLine(text)
+      runner.send({ type: "layouts", ok: line === "ok", detail: line.indexOf("error: ") === 0 ? line.slice(7) : "" })
     }
   }
 
-  Process {
+  Step {
     id: refresh
-    function start(argv) {
-      refresh.command = argv
-      refresh.running = true
-    }
-    onExited: runner.send({ type: "refreshed" })
+    onFinished: runner.send({ type: "refreshed" })
   }
 }

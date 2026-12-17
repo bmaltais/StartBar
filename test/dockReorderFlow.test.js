@@ -35,7 +35,7 @@ test("a drop reads the facts, and the rows are held from then on", () => {
   const start = F.transition(F.initial(), { type: "drop", path: [154, 153, 151] });
   assert.equal(F.busy(start.state), true);
   assert.deepEqual(start.effects, [{ type: "read", path: [154, 153, 151] }]);
-  assert.equal(start.timers.guard, "start", "a guard so a command that never answers cannot hold the rows for ever");
+  assert.equal(start.timers.guard, F.GUARD_MS.facts, "a guard so a command that never answers cannot hold the rows for ever");
   assert.equal(F.busy(F.initial()), false);
 });
 
@@ -105,30 +105,89 @@ test("an error from the reorder changes nothing else", () => {
   const failed = ran("error: workspace 153 is in the way");
   assert.deepEqual(failed.log[2].effects, [{ type: "notice", text: "Workspaces were not reordered: workspace 153 is in the way" }]);
   assert.equal(failed.state.phase, "idle");
-  assert.equal(ran("").log[2].effects[0].text, "Workspaces were not reordered: Hyprland did not answer");
   assert.equal(ran("what\nerror: boom\n").log[2].effects[0].text, "Workspaces were not reordered: boom");
-  assert.equal(ran("okay").log[2].effects[0].type, "notice", "only a line that is exactly ok counts");
+  assert.equal(ran("okay").log[2].effects[0].text, "Workspaces were not reordered: okay", "only a line that is exactly ok counts");
+  assert.equal(ran("error: workspaces changed since they were read").log[2].state.phase, "idle");
   assert.ok(!types(failed.log[2]).includes("pins"));
 });
 
 test("saved layouts that could not be written are said, and the reorder stands", () => {
   const { log } = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) },
     { type: "ran", text: "ok" }, { type: "layouts", ok: false });
-  assert.deepEqual(types(log[3]), ["notice", "refresh"]);
+  assert.deepEqual(log[3].effects[0], { type: "notice", text: "Workspaces were reordered, but their saved layout modes could not be updated" });
+  const named = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) },
+    { type: "ran", text: "ok" }, { type: "layouts", ok: false, detail: "cannot update 153.lua" }).log[3];
+  assert.match(named.effects[0].text, /\(cannot update 153\.lua\)$/);
+  assert.deepEqual(types(named), ["notice", "refresh"]);
 });
 
-test("the guard frees the rows from any phase, and says so only while nothing had happened", () => {
-  let state = F.initial();
-  for (const event of [{ type: "drop", path: [154, 153] }, { type: "facts", text: factsText() }, { type: "ran", text: "ok" }, { type: "refreshed" }]) {
-    const early = F.busy(state) && (state.phase === "facts" || state.phase === "running");
-    const timeout = F.transition(state, { type: "timeout" });
-    if (F.busy(state)) {
-      assert.equal(timeout.state.phase, "idle");
-      assert.equal(types(timeout).includes("notice"), early, state.phase);
-      assert.equal(types(timeout)[0], "abort");
-    } else assert.deepEqual(timeout.effects, []);
-    state = F.transition(state, event).state;
+const BEFORE = factsText({ clients: JSON.stringify([{ address: "0xa", workspace: { id: 154 } }, { address: "0xb", workspace: { id: 153 } }]) });
+
+test("each phase has its own guard, and the rows are free only when the flow is idle", () => {
+  const { log } = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) }, { type: "ran", text: "ok" },
+    { type: "layouts", ok: true }, { type: "refreshed" }, { type: "settled" });
+  // drop, facts, ran, layouts, refreshed, settled: each phase starts its own guard, the end stops it
+  assert.deepEqual(log.map((r) => r.timers.guard),
+    [F.GUARD_MS.facts, F.GUARD_MS.running, F.GUARD_MS.layouts, F.GUARD_MS.refresh, F.GUARD_MS.settle, "stop"]);
+  const every = Object.values(F.GUARD_MS);
+  assert.ok(every.every((ms) => ms > 0 && ms <= 12000));
+});
+
+test("a guard that runs out ends its phase: the facts read nothing, the others go on or say what they cannot know", () => {
+  const to = (...events) => run(F.initial(), ...events);
+  const drop = { type: "drop", path: [154, 153] };
+  // reading the facts: nothing changed
+  const reading = to(drop, { type: "timeout" });
+  assert.deepEqual(types(reading.log[1]), ["abort", "notice"]);
+  assert.equal(reading.state.phase, "idle");
+  // the renumbering: whether it ran is looked up, not guessed
+  const running = to(drop, { type: "facts", text: BEFORE }, { type: "timeout" });
+  assert.deepEqual(types(running.log[2]), ["abort", "read"]);
+  assert.equal(running.state.phase, "verify");
+  // the layout script is never aborted, the flow goes on to Omarchy's bar
+  const layouts = to(drop, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) }, { type: "ran", text: "ok" }, { type: "timeout" });
+  assert.deepEqual(types(layouts.log[3]), ["notice", "refresh"]);
+  assert.equal(layouts.state.phase, "refresh");
+  assert.equal(layouts.log[3].timers.guard, F.GUARD_MS.refresh);
+  // a stuck refresh is aborted and the rows settle
+  const refreshing = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "timeout" });
+  assert.deepEqual(types(refreshing.log[3]), ["abort"]);
+  assert.equal(refreshing.log[3].timers.settle, "start");
+  assert.equal(refreshing.state.phase, "settle");
+  // and the last phase just ends
+  const settling = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "refreshed" }, { type: "timeout" });
+  assert.equal(settling.state.phase, "idle");
+  assert.equal(settling.log[4].timers.guard, "stop");
+  assert.deepEqual(F.transition(F.initial(), { type: "timeout" }).effects, []);
+});
+
+test("an answer lost after Hyprland did the work still rotates the Pins and moves the layouts", () => {
+  const start = [{ type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) }, clients: JSON.stringify([{ address: "0xa", workspace: { id: 154 } }]) }) }];
+  for (const lost of ["", "error: Hyprland did not answer"]) {
+    const ran = run(F.initial(), ...start, { type: "ran", text: lost });
+    assert.deepEqual(ran.log[2].effects, [{ type: "read", path: [154, 153] }], JSON.stringify(lost));
+    assert.equal(ran.state.phase, "verify");
+    assert.equal(ran.log[2].timers.guard, F.GUARD_MS.verify);
+    const moved = F.transition(ran.state, { type: "facts", text: factsText({ clients: JSON.stringify([{ address: "0xa", workspace: { id: 153 } }]) }) });
+    assert.deepEqual(types(moved), ["pins", "layouts"], "as for an ok");
+    assert.equal(moved.state.phase, "layouts");
+    const kept = F.transition(ran.state, { type: "facts", text: factsText({ clients: JSON.stringify([{ address: "0xa", workspace: { id: 154 } }]) }) });
+    assert.deepEqual(kept.effects, [{ type: "notice", text: "Workspaces were not reordered: Hyprland did not answer" }]);
+    assert.equal(kept.state.phase, "idle");
+    const odd = F.transition(ran.state, { type: "facts", text: factsText({ clients: JSON.stringify([{ address: "0xa", workspace: { id: 9 } }]) }) });
+    assert.match(odd.effects[0].text, /check whether the workspaces were reordered/);
+    assert.ok(!types(odd).includes("pins"));
+    const cut = F.transition(ran.state, { type: "facts", text: "\n@@workspaces\n[" });
+    assert.match(cut.effects[0].text, /check whether/);
+    assert.equal(cut.state.phase, "idle");
   }
+  // a refusal from the chunk is an answer, not a lost one
+  assert.equal(run(F.initial(), ...start, { type: "ran", text: "error: boom" }).state.phase, "idle");
+});
+
+test("the reorder is told which workspaces existed when the facts were read", () => {
+  const { log } = run(F.initial(), { type: "drop", path: [154, 153, 152] }, { type: "facts", text: factsText() });
+  assert.match(log[1].effects[0].argv[4], /local expect = \{\[154\] = true, \[153\] = true, \[152\] = false\}/);
 });
 
 test("an answer that comes after its phase is over is ignored", () => {
@@ -179,6 +238,6 @@ test("the facts command prints what parseFacts reads, from hyprctl, the merged f
 test("the Omarchy refresh is quiet, and never fails the reorder", () => {
   const argv = F.refreshCommand();
   assert.equal(spawnSync("bash", ["-n"], { input: argv[2] }).status, 0);
-  assert.match(argv[2], /omarchy-shell -q omarchy\.workspaces refresh/);
+  assert.match(argv[2], /timeout \d+ omarchy-shell -q omarchy\.workspaces refresh/, "a hung shell cannot hold the rows");
   assert.match(argv[2], /exit 0/);
 });

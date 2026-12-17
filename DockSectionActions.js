@@ -29,11 +29,13 @@ function takeExemption(map, appId, now) {
 }
 
 // A left click on an Item row of a Section. `item` is the row's Item, `section` its summary ({ kind, id }),
-// `showPreviews` the setting. Returns one of
+// `showPreviews` the setting, `busy` that a workspace reorder is running (the Sections still carry the ids the workspaces
+// had, so a click would act on another workspace). Returns one of
 //   { type: "none" }
 //   { type: "focus", address }   focus that Window (switching workspace as a click does)
 //   { type: "launch", workspace } start the Item's App; `workspace` is the selector to switch to first (launchTarget), or null
-function itemClick(item, section, showPreviews) {
+function itemClick(item, section, showPreviews, busy) {
+  if (busy) return { type: "none" };
   var windows = DockModel.windowsOf(item);
   if (item.kind === "pin" && windows.length === 0) {
     // A workspace Pin with no Window there goes to its workspace, then starts; a shelf Pin starts here.
@@ -47,8 +49,9 @@ function itemClick(item, section, showPreviews) {
 }
 
 // A click on a Section's label: go to its workspace; when nothing runs there, start every Pin of it (a workspace is a set).
-// `items` are the Section's Items. Returns { type: "none" } or { type: "workspace", target, launch: [Item] }.
-function labelClick(section, items) {
+// `items` are the Section's Items; `busy` as for itemClick. Returns { type: "none" } or { type: "workspace", target, launch: [Item] }.
+function labelClick(section, items, busy) {
+  if (busy) return { type: "none" };
   var target = workspaceTarget(section);
   if (target === null) return { type: "none" };
   var launch = [];

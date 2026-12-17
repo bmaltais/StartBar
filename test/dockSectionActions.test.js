@@ -105,3 +105,13 @@ test("two launches of different Apps are both exempt, until each one's first Win
   taken = A.takeExemption(taken.map, "foot", 1300);
   assert.equal(taken.exempt, true);
 });
+
+test("while a workspace reorder runs a click does nothing: the Sections still carry the old ids", () => {
+  const pin = { kind: "pin", windows: [], count: 0, app: { id: "foot" } };
+  assert.deepEqual(A.itemClick(windowItem(win("0xa")), ws, true, true), { type: "none" });
+  assert.deepEqual(A.itemClick(pin, ws, true, true), { type: "none" });
+  assert.deepEqual(A.itemClick(pin, ws, true, false), { type: "launch", workspace: "153" });
+  assert.deepEqual(A.labelClick({ kind: "workspace", id: 153, running: false }, [pin], true), { type: "none" });
+  assert.deepEqual(A.labelClick({ kind: "workspace", id: 153, running: true }, [], true), { type: "none" });
+  assert.equal(A.labelClick({ kind: "workspace", id: 153, running: true }, [], false).type, "workspace");
+});

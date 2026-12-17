@@ -5,7 +5,9 @@
 // The order of work, for the caller:
 //   1. path = reorderPath(visibleIds, fromId, toIndex); [] means the drag is not a reorder.
 //   2. facts = factsOf(workspacesJson, clientsJson, mergedText); why = refusal(path, facts); a string is shown, nothing runs.
-//   3. run reorderScript(path, files): prints one line, `ok` or `error: <reason>`. Hyprland is renumbered or untouched.
+//   3. run reorderScript(path, files, presentIds(path, facts)): prints one line, `ok` or `error: <reason>`. Hyprland is
+//      renumbered or untouched, and untouched when a workspace of the path appeared or went since the facts were read.
+//      `error: Hyprland did not answer` (NO_ANSWER) says nothing about what happened: outcome() reads it from a second look.
 //   4. only after `ok`: DockSections.rotatePins on the Pins, and run layoutScript(layoutMoves(path, files)).
 // `files` is { "<id>": text of workspace-layouts/<id>.lua, default: text of default.lua }, an id that has no file left out.
 
@@ -17,6 +19,8 @@ var BLOCK_SIZE = 10;
 // would have to reach 100 monitors to get this far.
 var SPARE_FROM = 1000;
 var MODES = ["dwindle", "scrolling", "floating"];
+// What the reorder command prints when hyprctl said nothing (killed by its timeout, or Hyprland gone).
+var NO_ANSWER = "error: Hyprland did not answer";
 
 function blockIndex(id) {
   return Math.floor((id - 1) / BLOCK_SIZE);
@@ -73,6 +77,19 @@ function parseMinimized(json) {
   return out;
 }
 
+// `hyprctl -j clients` as { "<address>": workspace id } for every Window on a numbered workspace.
+function parsePlaces(json) {
+  var out = {};
+  var list = [];
+  try { list = JSON.parse(String(json || "[]")); } catch (e) { list = []; }
+  if (!Array.isArray(list)) return out;
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    if (c && typeof c.address === "string" && c.workspace && typeof c.workspace.id === "number") out[c.address] = c.workspace.id;
+  }
+  return out;
+}
+
 // What `refusal` needs, from the two hyprctl answers and the text of Omarchy's workspaces-merged file.
 function factsOf(workspacesJson, clientsJson, mergedText) {
   return {
@@ -80,6 +97,48 @@ function factsOf(workspacesJson, clientsJson, mergedText) {
     minimized: parseMinimized(clientsJson),
     merged: Sections.parseMergedWorkspaces(mergedText),
   };
+}
+
+// The ids of `path` that have a workspace in `facts`: what the reorder command checks again just before it renumbers.
+function presentIds(path, facts) {
+  var known = (facts && facts.workspaces) || {};
+  return (Array.isArray(path) ? path : []).filter(function (id) { return own(known, id); });
+}
+
+// What the Dock saw of Hyprland: the workspaces and where each Window is. `outcome` compares two of these.
+function snapshotOf(workspacesJson, clientsJson) {
+  return { workspaces: parseWorkspaces(workspacesJson), places: parsePlaces(clientsJson) };
+}
+
+// Whether a reorder whose answer was lost happened: "done", "untouched" or "unknown", from the snapshot before it
+// (`before`) and one taken after (`after`). The Windows say it: each on a workspace of the path is either still where it
+// was or where the renumbering takes it. With no Window to say it, the set of ids of the path that have a workspace does.
+function outcome(path, before, after) {
+  if (!validPath(path) || !before || !after) return "unknown";
+  var to = {};
+  destinations(path).forEach(function (m) { to[m.from] = m.to; });
+  var moved = 0;
+  var stayed = 0;
+  var odd = 0;
+  Object.keys(before.places).forEach(function (address) {
+    var was = before.places[address];
+    if (!own(to, was) || !own(after.places, address)) return;
+    var now = after.places[address];
+    if (now === to[was]) moved++;
+    else if (now === was) stayed++;
+    else odd++;
+  });
+  if (odd > 0 || (moved > 0 && stayed > 0)) return "unknown";
+  if (moved > 0) return "done";
+  if (stayed > 0) return "untouched";
+  var had = presentIds(path, before);
+  var expected = had.map(function (id) { return to[id]; });
+  var has = presentIds(path, after);
+  var same = function (a, b) { return a.length === b.length && a.every(function (id) { return b.indexOf(id) >= 0; }); };
+  var changes = !same(had, expected);
+  if (changes && same(has, expected)) return "done";
+  if (changes && same(has, had)) return "untouched";
+  return "unknown";
 }
 
 // null when the path may be renumbered, else a short reason for the user. Checked in the order the user would
@@ -144,17 +203,19 @@ function validPath(path) {
 // The Lua chunk. It is one synchronous call, so no event handler, focus change or new workspace can come between its
 // steps. It moves each existing workspace of the path with hl.dsp.workspace.change_id through a spare id, checks every
 // step, and on any failure puts everything back in reverse (workspaces, then modes) and answers `error: <reason>`.
-// A path id with no workspace (a Section drawn for a Pin) is skipped. Modes: where the workspace now at an id had
+// A path id with no workspace (a Section drawn for a Pin) is skipped. `present` is the ids of the path that had a
+// workspace when the facts were read: if any workspace of the path has appeared or gone since, nothing is changed. Modes: where the workspace now at an id had
 // another mode than the one that id had, `o.workspace_mode` (Omarchy's global, defined once its Hyprland config has
 // loaded; `hyprctl eval` reaches it, as omarchy-hyprland-workspace-layout-toggle uses) is called for the new id. Without
 // `o` (a bare Hyprland) the modes are left to the layout files.
-function chunk(path, modes) {
+function chunk(path, modes, present) {
   var moves = destinations(path);
   var lua = [];
   lua.push("return (function()");
   lua.push("local ids = {" + path.join(", ") + "}");
   lua.push("local want = {" + moves.map(function (m) { return "[" + m.to + "] = \"" + modes[m.from] + "\""; }).join(", ") + "}");
   lua.push("local have = {" + moves.map(function (m) { return "[" + m.to + "] = \"" + modes[m.to] + "\""; }).join(", ") + "}");
+  lua.push("local expect = {" + path.map(function (id) { return "[" + id + "] = " + (present.indexOf(id) >= 0); }).join(", ") + "}");
   lua.push("local spare = " + SPARE_FROM);
   lua.push("local function exists(id) return hl.get_workspace(tostring(id)) ~= nil end");
   lua.push("while exists(spare) do spare = spare + 1 end");
@@ -170,6 +231,7 @@ function chunk(path, modes) {
   lua.push("  move(from, to, true)");
   lua.push("end");
   lua.push("local function try()");
+  lua.push("  for _, id in ipairs(ids) do assert(exists(id) == expect[id], \"workspaces changed since they were read\") end");
   lua.push("  local n = #ids");
   lua.push("  step(ids[1], spare)");
   lua.push("  for i = 2, n do step(ids[i], ids[i - 1]) end");
@@ -194,15 +256,15 @@ function chunk(path, modes) {
 
 // The command: `hyprctl repl` runs the chunk and prints what it returns (`hyprctl eval` runs it as well but only ever
 // prints "ok", so it cannot carry a refusal back). The command prints one line, `ok` or `error: <reason>`, and exits
-// non-zero for the second. null for a path that is not valid.
-function reorderScript(path, files) {
-  if (!validPath(path)) return null;
+// non-zero for the second. null for a path that is not valid, or `present` not a list.
+function reorderScript(path, files, present) {
+  if (!validPath(path) || !Array.isArray(present)) return null;
   var script = "out=$(timeout 5 hyprctl repl \"$1\" 2>&1); rc=$?\n"
     + "out=${out##*$'\\n'}\n"
     + "[ \"$rc\" = 0 ] && [ \"$out\" = ok ] && { echo ok; exit 0; }\n"
-    + "case \"$out\" in 'error: '*) echo \"$out\" ;; '') echo 'error: Hyprland did not answer' ;; *) echo \"error: $out\" ;; esac\n"
+    + "case \"$out\" in 'error: '*) echo \"$out\" ;; '') echo '" + NO_ANSWER + "' ;; *) echo \"error: $out\" ;; esac\n"
     + "exit 1";
-  return Script.argv(script, chunk(path, modesOf(path, files)));
+  return Script.argv(script, chunk(path, modesOf(path, files), present));
 }
 
 // What happens to the layout files when the path is renumbered: for each id, the file `<id>.lua` is rewritten from the
@@ -226,7 +288,11 @@ function layoutMoves(path, files) {
 
 // The command that applies `layoutMoves`: every new file is written under a hidden name that does not end in `.lua`
 // (Omarchy loads each `.lua` in the folder, so a stray copy must never look like one), then moved into place, and a
-// deleted one removed. Ids and content are arguments, not script text. Prints `ok`. null when there is nothing to do.
+// deleted one removed. Ids and content are arguments, not script text. Prints `ok`, or `error: <reason>` and exits 1:
+// a file that could not be written leaves everything as it was, a move or remove that failed is named (`cannot update
+// 153.lua 154.lua`) after the others have been tried. The writes have their own short timeout (a stuck disk must not
+// hang the script); the moves are local renames and never given one, so the script is never cut off between two of them.
+// null when there is nothing to do.
 function layoutScript(moves) {
   if (!Array.isArray(moves) || !moves.length) return null;
   var args = [];
@@ -235,26 +301,30 @@ function layoutScript(moves) {
     args.push(String(moves[i].id), moves[i].content === null ? "delete" : "write", moves[i].content === null ? "" : String(moves[i].content));
   }
   var script = "dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts\"\n"
-    + "mkdir -p \"$dir\" || exit 1\n"
+    + "mkdir -p \"$dir\" || { echo 'error: cannot create the layouts folder'; exit 1; }\n"
     + "all=(\"$@\")\n"
-    + "stage() { printf '%s' \"$3\" >\"$dir/.startbar-reorder-$1.tmp\"; }\n"
+    + "stage() { printf '%s' \"$3\" | timeout 3 tee -- \"$dir/.startbar-reorder-$1.tmp\" >/dev/null; }\n"
     + "while [ $# -ge 3 ]; do\n"
     + "  if [ \"$2\" = write ]; then stage \"$1\" \"$2\" \"$3\" || { rm -f \"$dir\"/.startbar-reorder-*.tmp; echo 'error: cannot write layouts'; exit 1; }; fi\n"
     + "  shift 3\n"
     + "done\n"
     + "set -- \"${all[@]}\"\n"
+    + "bad=\n"
     + "while [ $# -ge 3 ]; do\n"
-    + "  if [ \"$2\" = write ]; then mv -f \"$dir/.startbar-reorder-$1.tmp\" \"$dir/$1.lua\"; else rm -f \"$dir/$1.lua\"; fi\n"
+    + "  if [ \"$2\" = write ]; then mv -f \"$dir/.startbar-reorder-$1.tmp\" \"$dir/$1.lua\" || bad=\"$bad $1.lua\"; else rm -f \"$dir/$1.lua\" || bad=\"$bad $1.lua\"; fi\n"
     + "  shift 3\n"
     + "done\n"
-    + "echo ok";
+    + "rm -f \"$dir\"/.startbar-reorder-*.tmp\n"
+    + "[ -z \"$bad\" ] && { echo ok; exit 0; }\n"
+    + "echo \"error: cannot update$bad\"; exit 1";
   return Script.argv(script, args);
 }
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    BLOCK_SIZE: BLOCK_SIZE, SPARE_FROM: SPARE_FROM, MODES: MODES, blockIndex: blockIndex, reorderPath: reorderPath, parseWorkspaces: parseWorkspaces,
-    parseMinimized: parseMinimized, factsOf: factsOf, refusal: refusal, parseLayoutMode: parseLayoutMode,
+    BLOCK_SIZE: BLOCK_SIZE, SPARE_FROM: SPARE_FROM, MODES: MODES, NO_ANSWER: NO_ANSWER, blockIndex: blockIndex, reorderPath: reorderPath,
+    parseWorkspaces: parseWorkspaces, parseMinimized: parseMinimized, parsePlaces: parsePlaces, factsOf: factsOf, presentIds: presentIds,
+    snapshotOf: snapshotOf, outcome: outcome, refusal: refusal, parseLayoutMode: parseLayoutMode,
     reorderScript: reorderScript, layoutMoves: layoutMoves, layoutScript: layoutScript,
   };
 }
