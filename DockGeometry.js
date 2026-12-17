@@ -98,6 +98,11 @@ function stackStep(icon) {
   return Math.round(stackSmall(icon) * STACK_OFFSET);
 }
 
+// A stack's icons rise by a tenth of their size each, across the bar.
+function stackRise(icon) {
+  return Math.round(stackSmall(icon) * 0.1);
+}
+
 function labelLead(row, icon) {
   return row.gap ? Math.round(icon * SECTION_GAP) : 0;
 }
@@ -290,6 +295,9 @@ if (typeof module !== "undefined" && module.exports) {
     holdOrigin: holdOrigin,
     slotExtra: slotExtra,
     slotLength: slotLength,
+    stackSmall: stackSmall,
+    stackStep: stackStep,
+    stackRise: stackRise,
     labelLead: labelLead,
     slotOffsets: slotOffsets,
     itemRows: itemRows,

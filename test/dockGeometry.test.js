@@ -322,3 +322,11 @@ test("the hold is clamped at the bar's ends, and a row longer than the room star
   assert.equal(G.holdOrigin(900, 10, 500, bounds), 408);
   assert.equal(G.holdOrigin(500, 0, 2000, bounds), 56);
 });
+
+test("a stack's icons are 0.82 of the icon, each offset 0.42 of that along the bar and a tenth of it up", () => {
+  assert.equal(G.stackSmall(48), 39);
+  assert.equal(G.stackStep(48), 16);
+  assert.equal(G.stackRise(48), 4);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 16, false), 39 + 16 * 2);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 8, true), 39 + 16 * 2, "a column measures a stack the same way along y");
+});

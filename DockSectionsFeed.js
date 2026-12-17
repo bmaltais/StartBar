@@ -137,6 +137,11 @@ function describe(sections, rows) {
   return { info: info, slotRows: slotRows, slotIndex: slotIndex, items: items };
 }
 
+// The Rows of `sections` with the Sections of `openKeys` open (the foldSections setting being `fold`).
+function foldedRows(sections, fold, openKeys) {
+  return Sections.rows(sections, { fold: fold, openKeys: openKeys });
+}
+
 // The Rows to measure while a Section opens or folds: the Rows to come and the ones going, which share the bar until they go.
 function transitionRows(rows, previous) {
   var wanted = {};
@@ -158,6 +163,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     GUEST_MARK: GUEST_MARK, paths: paths, parseShowDesktop: parseShowDesktop, hasShowDesktop: hasShowDesktop, origins: origins,
     memoizeApps: memoizeApps, workspaceNames: workspaceNames, classicRows: classicRows, sectionRows: sectionRows, labelText: labelText, describe: describe,
-    transitionRows: transitionRows, signature: signature,
+    foldedRows: foldedRows, transitionRows: transitionRows, signature: signature,
   };
 }
