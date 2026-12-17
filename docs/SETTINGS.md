@@ -66,7 +66,7 @@ The Dock is a Windows 11-style bar along the bottom edge of every monitor.
 | `keyShowDesktop` | `super+d` | Command key: Show desktop (toggle). Same rules as `keySnapPicker`, without the `snapLayouts` condition |
 | `keyStartMenu` | `""` | Command key: toggles the Start menu on the focused monitor. Unbound by default |
 | `keySettings` | `""` | Command key: opens the settings window on the focused monitor. Unbound by default |
-| `newWindowWorkspace` | `off` | `off`, `normal`, `maximized` or `fullscreen`. Otherwise a Window that opens tiled beside other Windows moves to the lowest-numbered empty workspace and is shown that way there (`normal` leaves its state alone). Floating Windows Omarchy did not float itself, and full screen ones, are left alone. A leftover `true` reads as `maximized` |
+| `newWindowWorkspace` | `off` | `off`, `normal`, `maximized` or `fullscreen`. Otherwise a Window that opens tiled beside other Windows moves to the lowest-numbered empty workspace (in its monitor's Omarchy block of ten, when Omarchy has one) and is shown that way there (`normal` leaves its state alone). Floating Windows Omarchy did not float itself, and full screen ones, are left alone. A leftover `true` reads as `maximized` |
 | `showPreviews` | `true` | Hover thumbnails with a close button |
 | `previewSlide` | `true` | The hover preview rises out of the Dock edge when it appears; it still disappears at once |
 | `previewPeek` | `true` | Hovering a preview thumbnail focuses that window to show it (switching workspace if needed); a maximized or full-screen window covering it is un-maximized for the peek; moving away restores the focus, workspaces and maximized state; clicking keeps it |

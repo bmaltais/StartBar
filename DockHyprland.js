@@ -213,8 +213,12 @@ function peekCommit() {
 // is left alone (dialogs, popups, Omarchy's minimized Windows), except that a
 // Window Omarchy's floating workspace mode floated (tag omarchy-mode-floated)
 // counts as tiled, since on such a workspace every Window floats. A Window
-// that is already alone only gets the mode. The lock keeps Windows opening
-// together (a restored session) from picking the same workspace.
+// that is already alone only gets the mode. Omarchy gives each monitor a block
+// of ten workspaces (block b: 10b+1 to 10b+10, listed with the monitor's
+// connector in its monitors/workspaces file), so the workspace is the lowest free
+// one in the block of the monitor the Window is on; with no file, no entry for
+// the monitor or a full block it is the lowest free from 1. The lock keeps
+// Windows opening together (a restored session) from picking the same workspace.
 function openOnOwnWorkspace(address, mode) {
   var normalized = Script.normalizedAddress(address);
   if (!normalized || ["normal", "maximized", "fullscreen"].indexOf(mode) < 0) return null;
@@ -230,7 +234,11 @@ function openOnOwnWorkspace(address, mode) {
     "others=$(echo \"$clients\" | jq --arg a \"$addr\" --argjson w \"$here\" '[.[] | select(.workspace.id == $w and .address != $a)] | length')",
     "if [ \"$others\" -gt 0 ]; then",
     "  used=$(echo \"$clients\" | jq -c --arg a \"$addr\" '[.[] | select(.workspace.id > 0 and .address != $a) | .workspace.id] | unique')",
-    "  ws=$(jq -n --argjson u \"$used\" 'first(range(1; 1000) | select(. as $i | $u | index($i) | not))')",
+    "  conn=$(hyprctl -j monitors | jq -r --argjson m \"$(echo \"$win\" | jq '.monitor')\" 'first(.[] | select(.id == $m) | .name) // empty')",
+    "  blk=$(awk -F'\\t' -v c=\"$conn\" '$2 != \"\" && $2 == c && $1 ~ /^[0-9]+$/ { print $1; exit }' \"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/workspaces\" 2>/dev/null)",
+    "  ws=",
+    "  [ -z \"$blk\" ] || ws=$(jq -n --argjson u \"$used\" --argjson b \"$blk\" 'first(range($b * 10 + 1; $b * 10 + 11) | select(. as $i | $u | index($i) | not))')",
+    "  [ -n \"$ws\" ] || ws=$(jq -n --argjson u \"$used\" 'first(range(1; 1000) | select(. as $i | $u | index($i) | not))')",
     "  hyprctl dispatch \"hl.dsp.window.move({ workspace = \\\"$ws\\\", window = \\\"address:$addr\\\" })\" >/dev/null",
     "fi",
     "mode=" + mode,
