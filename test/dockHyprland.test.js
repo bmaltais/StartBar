@@ -58,11 +58,13 @@ test("a bad address produces no command", () => {
   assert.equal(H.windowAction("maximize", "nope"), null);
 });
 
-test("focusing keeps the pointer put and raises a floating Window", () => {
+test("focusing keeps the pointer put and raises a floating Window before focus", () => {
   const script = scriptOf(all.focusWindow);
   assert.match(script, /no_warps = true/);
   assert.match(script, /hl\.dsp\.focus\(\{ window = \\"address:\$addr\\" \}\)/);
   assert.match(script, /raise "\$addr"/);
+  assert.ok(script.indexOf('raise "$addr"') < script.indexOf("hl.dsp.focus"));
+  assert.match(script, /sleep 0\.25; raise "\$addr"/);
   assert.match(script, /no_warps = \$orig/);
 });
 

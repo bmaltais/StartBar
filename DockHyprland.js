@@ -63,6 +63,13 @@ var PEEK_UNDO = "undo() {\n"
   + "  done\n"
   + "}\n";
 
+// alter_zorder raises, then Hyprland moves focus to whatever is under the
+// pointer. A click has to raise first and focus after, or the Window underneath
+// keeps focus and stays visually in front. The preview then closes and that
+// same click can land on the Window underneath, which Hyprland raises on a
+// press, so raise once more after that has happened.
+var RAISE_SETTLE = "(sleep 0.25; raise \"$addr\"; hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\" >/dev/null) & ";
+
 // A click on a Dock Item: focus the Window and raise it if floating. The
 // pointer stays where it is.
 function focusWindow(address) {
@@ -75,9 +82,11 @@ function focusWindow(address) {
     + RESCUE
     + "restore \"$addr\"; "
     + "rescue \"$addr\"; "
-    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\"; "
     + "raise \"$addr\"; "
-    + Script.WARPS_BACK;
+    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\"; "
+    + Script.WARPS_BACK
+    + "; "
+    + RAISE_SETTLE;
   return Script.argv(script, normalized);
 }
 
@@ -103,11 +112,12 @@ function focusWindowAndWarp(address) {
     + RESCUE
     + "restore \"$addr\"; "
     + "rescue \"$addr\"; "
-    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\" >/dev/null; "
     + "raise \"$addr\"; "
+    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\" >/dev/null; "
     + "sleep 0.1; "
     + "pos=$(hyprctl -j clients | jq -r --arg a \"$addr\" '.[] | select(.address == $a) | \"\\(.at[0] + (.size[0] / 2) | floor) \\(.at[1] + (.size[1] / 2) | floor)\"'); "
-    + "[ -n \"$pos\" ] && hyprctl dispatch \"hl.dsp.cursor.move({ x = ${pos% *}, y = ${pos#* } })\" >/dev/null";
+    + "[ -n \"$pos\" ] && hyprctl dispatch \"hl.dsp.cursor.move({ x = ${pos% *}, y = ${pos#* } })\" >/dev/null; "
+    + RAISE_SETTLE;
   return Script.argv(script, normalized);
 }
 
@@ -173,8 +183,8 @@ function peekWindow(address) {
     + "  hyprctl dispatch \"hl.dsp.window.fullscreen({ mode = \\\"$mode\\\", action = \\\"unset\\\", window = \\\"address:$other\\\" })\" >/dev/null\n"
     + "done\n"
     + RAISE
-    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\" >/dev/null\n"
     + "raise \"$addr\"\n"
+    + "hyprctl dispatch \"hl.dsp.focus({ window = \\\"address:$addr\\\" })\" >/dev/null\n"
     + Script.WARPS_BACK;
   return Script.argv(script, normalized);
 }
