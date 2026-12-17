@@ -81,7 +81,8 @@ function transition(state, event) {
   case "dock":
     if (!!event.on === s.onDock) return result(s);
     // Leaving with nothing open has nothing to fold: no timer.
-    return result(next(s, { onDock: !!event.on }), event.on || s.open.length === 0 ? { leave: "stop" } : { leave: "start" });
+    // A pointer that comes back is a new visit, even to the pixel where the last Section opened.
+    return result(next(s, { onDock: !!event.on, dwelled: event.on ? s.dwelled : null }), event.on || s.open.length === 0 ? { leave: "stop" } : { leave: "start" });
   case "leave":
     if (s.onDock || s.open.length === 0) return result(s);
     return result(next(s, { open: [], hot: "" }), { dwell: "stop" }, [{ type: "close" }]);

@@ -165,3 +165,8 @@ test("an empty workspace that goes while another Section is held leaves the hold
   assert.equal(done.state.hold, "");
   assert.deepEqual(done.effects, [{ type: "release" }]);
 });
+
+test("coming back to the pixel where a Section opened is a new visit", () => {
+  const a = run(F.initial(), [on, hover("ws:152", 100, 20), dwell, { type: "dock", on: false }, { type: "leave" }, on, hover("ws:152", 100, 20)]);
+  assert.deepEqual(F.transition(a.state, dwell).state.open, ["ws:152"]);
+});
