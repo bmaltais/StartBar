@@ -98,6 +98,11 @@ function stackStep(icon) {
   return Math.round(stackSmall(icon) * STACK_OFFSET);
 }
 
+// A stack's icons rise by a tenth of their size each, across the bar.
+function stackRise(icon) {
+  return Math.round(stackSmall(icon) * 0.1);
+}
+
 function labelLead(row, icon) {
   return row.gap ? Math.round(icon * SECTION_GAP) : 0;
 }
@@ -137,32 +142,62 @@ function totalLength(rows, icon, extra, spacing, vertical) {
   return total;
 }
 
+// The room the Items may take along the bar: the bar's length less the edge padding and, either side, what the Start
+// button and the clock take (so a row of that length is centred whatever its alignment).
+function maxLength(opts) {
+  var e = edge(opts.position);
+  var r = reserves(e, opts.start, opts.clock);
+  var length = e.vertical ? opts.panelHeight : opts.panelWidth;
+  return Math.max(0, length - opts.edgePad * 2 - 2 * (r.start + r.clock));
+}
+
+// Whether `rows` fit the bar's length with icons of `icon` pixels. `opts` is `iconSize`'s.
+function fitsAt(opts, rows, icon) {
+  var e = edge(opts.position);
+  return totalLength(rows, icon, slotExtra(e, opts.pad), opts.spacing, e.vertical) <= maxLength(opts);
+}
+
 // The icon size: at most `iconSize`, inside the bar (`barHeight - 20`), and the
 // largest that fits `rows` inside the bar's length, but never under 16.
 // opts: { position, panelWidth, panelHeight, barHeight, iconSize, pad, spacing,
 //         edgePad, rows, start: { size }, clock: { visible, width, height } }
 function iconSize(opts) {
-  var e = edge(opts.position);
   var base = Math.max(MIN_ICON, Math.min(opts.iconSize, opts.barHeight - 20));
   var rows = opts.rows;
   if (!rows || rows.length <= 0) return base;
-  var r = reserves(e, opts.start, opts.clock);
-  var extra = slotExtra(e, opts.pad);
-  var length = e.vertical ? opts.panelHeight : opts.panelWidth;
-  var maxLength = Math.max(0, length - opts.edgePad * 2 - 2 * (r.start + r.clock));
-  function fits(icon) {
-    return totalLength(rows, icon, extra, opts.spacing, e.vertical) <= maxLength;
-  }
-  if (fits(base)) return base;
+  if (fitsAt(opts, rows, base)) return base;
   // The length only grows with the icon: bisect for the largest that fits.
   var lo = MIN_ICON;
   var hi = base - 1;
   while (lo < hi) {
     var mid = Math.ceil((lo + hi) / 2);
-    if (fits(mid)) lo = mid;
+    if (fitsAt(opts, rows, mid)) lo = mid;
     else hi = mid - 1;
   }
   return lo;
+}
+
+// --- Anchor hold ------------------------------------------------------------
+//
+// While a hover-opened Section grows or shrinks, the row of Items would move it
+// (the row is centred, or its far end is fixed), so the Section under the
+// pointer would slide away. The hold sets the row's origin so that the Section's
+// start stays where `anchor` was taken. All three are along the bar, in panel
+// pixels.
+
+// Where the row's origin may be: from the Start button's end to the clock's start.
+function rowBounds(opts) {
+  var e = edge(opts.position);
+  var r = reserves(e, opts.start, opts.clock);
+  var length = e.vertical ? opts.panelHeight : opts.panelWidth;
+  return { min: opts.edgePad + r.start, max: length - r.clock };
+}
+
+// The row's origin that puts the Section's start (`startOffset` from the row's own start) at `anchor`, kept inside
+// `bounds` for a row `rowLength` long (at the bar's start when the row is longer than the room).
+function holdOrigin(anchor, startOffset, rowLength, bounds) {
+  var origin = anchor - startOffset;
+  return Math.max(bounds.min, Math.min(origin, bounds.max - rowLength));
 }
 
 // Where the bar and what stands on it sit.
@@ -255,8 +290,14 @@ if (typeof module !== "undefined" && module.exports) {
     DEFAULT_POSITION: DEFAULT_POSITION,
     edge: edge,
     iconSize: iconSize,
+    fitsAt: fitsAt,
+    rowBounds: rowBounds,
+    holdOrigin: holdOrigin,
     slotExtra: slotExtra,
     slotLength: slotLength,
+    stackSmall: stackSmall,
+    stackStep: stackStep,
+    stackRise: stackRise,
     labelLead: labelLead,
     slotOffsets: slotOffsets,
     itemRows: itemRows,

@@ -82,8 +82,9 @@ function memoizeApps(resolveApp) {
   };
 }
 
-// The Rows of one Dock in Sections mode, unfolded. `input`: { windows, monitor (name), blocksText, mergedText,
-// showDesktopText, activeId, names ([{ id, name }]), pins (the shelf), workspacePins, grouped, resolveApp, resolveAppById }.
+// The Rows of one Dock in Sections mode. `input`: { windows, monitor (name), blocksText, mergedText,
+// showDesktopText, activeId, names ([{ id, name }]), pins (the shelf), workspacePins, grouped, resolveApp, resolveAppById,
+// fold (the foldSections setting), openKeys (the Sections this Dock has open by hover) }.
 function sectionRows(input) {
   var merged = Sections.parseMergedWorkspaces(input.mergedText);
   var sections = Sections.buildSections(input.windows, {
@@ -99,7 +100,7 @@ function sectionRows(input) {
     resolveAppById: input.resolveAppById,
     grouped: !!input.grouped,
   });
-  return { sections: sections, rows: Sections.rows(sections, { fold: false }), merged: merged };
+  return { sections: sections, rows: Sections.rows(sections, { fold: !!input.fold, openKeys: input.openKeys || [] }), merged: merged };
 }
 
 // The text a label draws: its slot number, a guest (a workspace of an unplugged monitor) with an arrow after it.
@@ -113,15 +114,17 @@ function summary(section) {
 }
 
 // For the QML: `info` by Row key ({ kind, item, items, section: summary }), `slotRows` for DockGeometry (a label
-// counts its characters), and `items`, the Items drawn (for the Preview).
+// counts its characters), `slotIndex` (a Row key's place in `slotRows`) and `items`, the Items drawn (for the Preview).
 function describe(sections, rows) {
   var byKey = {};
   for (var s = 0; s < sections.length; s++) byKey[sections[s].key] = summary(sections[s]);
   var info = {};
   var slotRows = [];
+  var slotIndex = {};
   var items = [];
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
+    slotIndex[row.key] = i;
     var section = byKey[row.section] || null;
     info[row.key] = { kind: row.kind, item: row.item || null, items: row.items || [], section: section };
     // A label after another Section's rows starts with a gap (DockGeometry.labelLead).
@@ -131,7 +134,14 @@ function describe(sections, rows) {
     });
     if (row.item) items.push(row.item);
   }
-  return { info: info, slotRows: slotRows, items: items };
+  return { info: info, slotRows: slotRows, slotIndex: slotIndex, items: items };
+}
+
+// The Rows to measure while a Section opens or folds: the Rows to come and the ones going, which share the bar until they go.
+function transitionRows(rows, previous) {
+  var wanted = {};
+  for (var i = 0; i < rows.length; i++) wanted[rows[i].key] = true;
+  return rows.concat(previous.filter(function (row) { return !wanted[row.key]; }));
 }
 
 // A string that changes when what a Dock draws does. An Item's `title` is left out (tooltips and Previews read
@@ -148,6 +158,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     GUEST_MARK: GUEST_MARK, paths: paths, parseShowDesktop: parseShowDesktop, hasShowDesktop: hasShowDesktop, origins: origins,
     memoizeApps: memoizeApps, workspaceNames: workspaceNames, classicRows: classicRows, sectionRows: sectionRows, labelText: labelText, describe: describe,
-    signature: signature,
+    transitionRows: transitionRows, signature: signature,
   };
 }

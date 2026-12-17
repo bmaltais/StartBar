@@ -5,6 +5,8 @@ import QtQuick
 Item {
   id: label
 
+  // The Section's key, for finding its label on the Dock.
+  property string sectionKey: ""
   property string text: ""
   property bool vertical: false
   property bool active: false
@@ -21,6 +23,9 @@ Item {
   property color foreground: "white"
   property color accent: "white"
 
+  // The pointer entering or leaving, and moving over it, in window pixels (DockFold.js: a folded Section's label also opens it).
+  signal hovered(bool inside, real x, real y)
+  signal moved(real x, real y)
   signal clicked()
 
   width: label.vertical ? label.thickness : label.length
@@ -60,6 +65,14 @@ Item {
     id: mouse
     anchors.fill: body
     hoverEnabled: true
+    onContainsMouseChanged: {
+      var p = mouse.mapToItem(null, mouse.mouseX, mouse.mouseY)
+      label.hovered(mouse.containsMouse, p.x, p.y)
+    }
+    onPositionChanged: function (event) {
+      var p = mouse.mapToItem(null, event.x, event.y)
+      label.moved(p.x, p.y)
+    }
     onClicked: label.clicked()
   }
 }

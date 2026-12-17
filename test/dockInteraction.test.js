@@ -233,3 +233,11 @@ test("a uniform row lands where index * step put it", () => {
   assert.equal(DI.landingStart(uniform(5), 4, 1), 50);
   assert.equal(DI.landingStart(uniform(5), 2, 2), 100);
 });
+
+test("a Section opened by hover holds the Dock up, with no hover at all, until it folds", () => {
+  let s = DI.setRevealFlag(DI.initialReveal(), "dock", true).state;
+  s = DI.setRevealFlag(s, "stack", true).state;
+  s = DI.setRevealFlag(s, "dock", false).state;
+  assert.equal(DI.isHeld(s), true);
+  assert.deepEqual(DI.setRevealFlag(s, "stack", false).timers, { reveal: "stop", hide: "start" });
+});

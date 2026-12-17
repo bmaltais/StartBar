@@ -287,3 +287,46 @@ test("labels and stacks take less of the bar than the Items they stand for", () 
   const tight = { panelWidth: 520 };
   assert.ok(fit("bottom", 0, Object.assign({ rows: folded }, tight)) >= fit("bottom", 0, Object.assign({ rows: items }, tight)));
 });
+
+// --- Anchor hold ---
+const holdOpts = {
+  position: "bottom", panelWidth: 1000, panelHeight: 80, barHeight: 50, iconSize: 48, pad: 16, spacing: 2, edgePad: 12,
+  start: { size: 40 }, clock: { visible: true, width: 60, height: 30 },
+};
+
+test("fitsAt says whether rows fit the bar's length at an icon size", () => {
+  const rows = G.itemRows(10);
+  // 10 Items of icon 40 + 16 pad, 2 apart = 578; the room is 1000 - 24 - 2 * (44 + 92) = 704.
+  assert.equal(G.fitsAt(holdOpts, rows, 40), true);
+  assert.equal(G.fitsAt(holdOpts, G.itemRows(14), 40), false);
+  assert.equal(G.fitsAt(holdOpts, G.itemRows(14), 16), true);
+});
+
+test("the hold's room runs from the Start button's end to the clock's start, on a row or a column", () => {
+  assert.deepEqual(G.rowBounds(holdOpts), { min: 56, max: 908 });
+  const column = Object.assign({}, holdOpts, { position: "left", panelHeight: 600, clock: { visible: true, width: 40, height: 30 } });
+  assert.deepEqual(G.rowBounds(column), { min: 56, max: 600 - 46 });
+});
+
+test("the hold puts the Section's start back where the pointer found it", () => {
+  const bounds = G.rowBounds(holdOpts);
+  // The Section started 300 px along the bar; its start is now 140 px into a longer row.
+  assert.equal(G.holdOrigin(300, 140, 500, bounds), 160);
+  // The row grew further and its start is 100 px further in: the origin moves back by as much.
+  assert.equal(G.holdOrigin(300, 240, 500, bounds), 60);
+});
+
+test("the hold is clamped at the bar's ends, and a row longer than the room starts at the bar's start", () => {
+  const bounds = G.rowBounds(holdOpts);
+  assert.equal(G.holdOrigin(300, 290, 500, bounds), 56);
+  assert.equal(G.holdOrigin(900, 10, 500, bounds), 408);
+  assert.equal(G.holdOrigin(500, 0, 2000, bounds), 56);
+});
+
+test("a stack's icons are 0.82 of the icon, each offset 0.42 of that along the bar and a tenth of it up", () => {
+  assert.equal(G.stackSmall(48), 39);
+  assert.equal(G.stackStep(48), 16);
+  assert.equal(G.stackRise(48), 4);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 16, false), 39 + 16 * 2);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 8, true), 39 + 16 * 2, "a column measures a stack the same way along y");
+});

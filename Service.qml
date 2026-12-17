@@ -32,6 +32,7 @@ import "DockShowDesktop.js" as DockShowDesktop
 import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
 import "DockSectionActions.js" as DockSectionActions
+import "DockFold.js" as DockFold
 
 Item {
   id: root
@@ -2278,7 +2279,7 @@ Item {
         var items = []
         for (let i = 0; i < repeater.count; i++) {
           let it = repeater.itemAt(i)
-          if (!it) continue
+          if (!it || rowFeed.model.get(i).leaving) continue
           let row = rowFeed.info[it.key]
           if (!row) continue
           let r = ofItem(it)
@@ -2295,6 +2296,11 @@ Item {
             r.count = 0
             r.section = row.section ? row.section.key : ""
             r.label = row.section ? row.section.label : ""
+            // A folded Section's stack: the Apps it shows.
+            if (row.kind === "stack") {
+              r.count = row.items.length
+              r.apps = row.items.map(function (item) { return DockModel.appIdOf(item) || "" })
+            }
           }
           items.push(r)
         }
@@ -2541,6 +2547,13 @@ Item {
         grouped: !!root.taskbar.groupWindows
         resolveApp: root.resolveApp
         resolveAppById: root.resolveAppById
+        fold: !!root.taskbar.foldSections
+        fits: function (rows) { return DockGeometry.fitsAt(dockRow.fitOpts, rows, dockRow.iconSize) }
+        // A Section opened by hover holds the Dock up, with the pointer on it or not (DockFold.js).
+        onOpenedChanged: revealState.set("stack", rowFeed.opened)
+        // The Section opening takes its start where the pointer found it, before its rows change places.
+        onOpening: function (key) { dockRow.holdFrom(key) }
+        onReleasing: dockRow.release()
       }
 
       // A row of Items, or a column of them on a side Dock. A Grid so one
@@ -2553,9 +2566,73 @@ Item {
         spacing: 2
 
         // Hidden parks the Items beyond the visible edge without unmapping the
-        // panel itself; Revealed rests them in the bar (DockGeometry.js).
-        x: panel.geo.row.x
-        y: panel.geo.row.y
+        // panel itself; Revealed rests them in the bar (DockGeometry.js). While a
+        // Section opened by hover grows or folds, the row's origin along the bar
+        // is the one that keeps the Section's start where it was (the anchor hold:
+        // DockGeometry.holdOrigin), so nothing moves under the pointer.
+        x: dockRow.holding && !dockRow.vertical ? dockRow.heldAlong : panel.geo.row.x
+        y: dockRow.holding && dockRow.vertical ? dockRow.heldAlong : panel.geo.row.y
+        Behavior on x { enabled: dockRow.releasing && !dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: dockRow.releasing && dockRow.vertical; NumberAnimation { duration: DockFold.OPEN_MS; easing.type: Easing.OutCubic } }
+
+        readonly property bool holding: rowFeed.holdKey !== ""
+        // Where the held Section's start was along the bar (panel pixels), and where it is in the row now.
+        property real holdAnchor: 0
+        property real holdStart: 0
+        property bool releasing: false
+        readonly property real heldAlong: DockGeometry.holdOrigin(dockRow.holdAnchor, dockRow.holdStart,
+          dockRow.vertical ? dockRow.height : dockRow.width, DockGeometry.rowBounds(dockRow.fitOpts))
+
+        // The start along the bar of the row `rowKey` in the row now, after its gap when it is a label; -1 when it has no
+        // delegate.
+        function startOf(rowKey) {
+          for (let i = 0; i < repeater.count; i++) {
+            let it = repeater.itemAt(i)
+            if (it && it.key === rowKey) return (dockRow.vertical ? it.y : it.x) + ((it as SectionLabel) ? (it as SectionLabel).lead : 0)
+          }
+          return -1
+        }
+
+        // Where the held Section starts now, so the row follows it as rows open and fold before it.
+        readonly property real heldStartNow: dockRow.holding ? dockRow.startOf(rowFeed.holdRow) : -1
+        onHeldStartNowChanged: if (dockRow.heldStartNow >= 0) dockRow.holdStart = dockRow.heldStartNow
+
+        function holdFrom(key) {
+          releaseTimer.stop()
+          dockRow.releasing = false
+          var start = dockRow.startOf(DockFold.anchorRow(rowFeed.rows, key))
+          if (start < 0) return
+          dockRow.holdStart = start
+          dockRow.holdAnchor = (dockRow.vertical ? dockRow.y : dockRow.x) + start
+        }
+
+        // The hold ends: the row returns to where the Dock puts it, over the opening time.
+        function release() {
+          dockRow.releasing = true
+          releaseTimer.restart()
+        }
+
+        Timer {
+          id: releaseTimer
+          interval: DockFold.OPEN_MS + 40
+          onTriggered: dockRow.releasing = false
+        }
+
+        // The pointer entering or leaving the stack or the label of Section `section` (x, y in window pixels). Only a
+        // folded Section is one DockFold.js opens.
+        function foldHover(section, inside, x, y) {
+          var folded = inside && section && rowFeed.info[section.key + "/stack"] !== undefined
+          if (folded) startMenu.send({ type: "itemHovered" })
+          rowFeed.dispatch({ type: "hover", key: folded ? section.key : "", x: x, y: y })
+        }
+
+        // The pointer is on the Dock or on a popup of it (a Preview, an Item or Bar menu): DockFold.js folds the
+        // opened Sections some time after it is on none of them.
+        readonly property bool pointerHere: {
+          var flags = revealState.model.flags
+          return !!(flags.dock || flags.preview || flags.menu || flags.barMenu || flags.drag)
+        }
+        onPointerHereChanged: rowFeed.dispatch({ type: "dock", on: dockRow.pointerHere })
 
         HoverHandler {
           onHoveredChanged: revealState.set("dock", hovered)
@@ -2575,7 +2652,7 @@ Item {
         // an Item; itemLength is what one Item occupies along the bar, and
         // everything that steps through it uses it.
         readonly property int pad: 16
-        readonly property int iconSize: DockGeometry.iconSize({
+        readonly property var fitOpts: ({
           position: root.taskbar.position,
           panelWidth: panel.width,
           panelHeight: panel.height,
@@ -2584,10 +2661,10 @@ Item {
           pad: dockRow.pad,
           spacing: dockRow.spacing,
           edgePad: panel.edgePad,
-          rows: dockRow.slotRows,
           start: { size: startButton.width },
           clock: { visible: clock.visible, width: clock.width, height: clock.height },
         })
+        readonly property int iconSize: DockGeometry.iconSize(Object.assign({ rows: dockRow.slotRows }, dockRow.fitOpts))
         readonly property int itemWidth: iconSize + pad
         readonly property var slot: DockGeometry.slot(root.taskbar.position, dockRow.iconSize, Style.spacing.xxs)
         readonly property int itemLength: dockRow.vertical ? dockRow.slot.height : dockRow.itemWidth
@@ -2707,10 +2784,13 @@ Item {
                 required property string key
                 required property int index
                 readonly property var section: (rowFeed.info[sectionLabel.key] || { section: null }).section
-                readonly property var along: dockRow.offsets[sectionLabel.index] ? dockRow.offsets[sectionLabel.index].length : 0
+                // Rows are found by key: while a Section opens or folds, rows that are going share the model.
+                readonly property int slotAt: rowFeed.slotOf(sectionLabel.key)
+                readonly property real along: dockRow.offsets[sectionLabel.slotAt] ? dockRow.offsets[sectionLabel.slotAt].length : 0
+                sectionKey: sectionLabel.section ? sectionLabel.section.key : ""
                 vertical: dockRow.vertical
                 length: sectionLabel.along
-                lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.index] || {}, dockRow.iconSize)
+                lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.slotAt] || {}, dockRow.iconSize)
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
                 cornerRadius: Style.cornerRadius
@@ -2722,6 +2802,9 @@ Item {
                 accent: root.colAccent
                 // The row can go between the press and the release, taking its Section with it.
                 onClicked: if (sectionLabel.section) root.sectionLabelClick(sectionLabel.section, rowFeed.itemsOf(sectionLabel.section.key))
+                // A folded Section's label opens it as its stack does.
+                onHovered: function (inside, x, y) { dockRow.foldHover(sectionLabel.section, inside, x, y) }
+                onMoved: function (x, y) { rowFeed.dispatch({ type: "move", x: x, y: y }) }
               }
             }
 
@@ -2731,11 +2814,60 @@ Item {
                 id: sectionSplit
                 required property string key
                 required property int index
+                required property bool fresh
+                required property bool leaving
+                // A split that is going keeps the length it had.
+                SlotLength { id: splitLength; slot: rowFeed.slotOf(sectionSplit.key); offsets: dockRow.offsets; leaving: sectionSplit.leaving }
                 vertical: dockRow.vertical
-                length: dockRow.offsets[sectionSplit.index] ? dockRow.offsets[sectionSplit.index].length : 0
+                length: splitLength.along * splitAppear.grow
+                opacity: splitAppear.fade
                 thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
                 iconSize: dockRow.iconSize
                 color: root.colMuted
+                Appear { id: splitAppear; fresh: sectionSplit.fresh; leaving: sectionSplit.leaving }
+              }
+            }
+
+            DelegateChoice {
+              roleValue: "stack"
+              delegate: DockStack {
+                id: dockStack
+                required property string key
+                required property int index
+                required property bool fresh
+                required property bool leaving
+                readonly property var live: rowFeed.info[dockStack.key]
+                // The Items and the length of a stack that is going are the ones it had.
+                SlotLength { id: stackLength; slot: rowFeed.slotOf(dockStack.key); offsets: dockRow.offsets; leaving: dockStack.leaving }
+                onLiveChanged: if (dockStack.live) dockStack.items = dockStack.live.items
+                Component.onCompleted: if (dockStack.live) dockStack.items = dockStack.live.items
+                readonly property var section: dockStack.live ? dockStack.live.section : null
+                position: root.taskbar.position
+                vertical: dockRow.vertical
+                length: stackLength.along
+                grow: stackAppear.grow
+                fade: stackAppear.fade
+                enabled: !dockStack.leaving
+                thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
+                iconSize: dockRow.iconSize
+                iconTop: dockRow.slot.iconTopMargin
+                iconOffset: dockRow.slot.iconOffset
+                dotGap: Style.spacing.xxs
+                cornerRadius: Style.cornerRadius
+                fontFamily: Style.font.family
+                letterSize: Style.font.icon
+                foreground: root.colForeground
+                muted: root.colMuted
+                accent: root.colAccent
+                iconOf: function (item) { return item.app ? root.iconSource(item.app.icon) : "" }
+                tileOf: function (item) {
+                  return item.app === null || (root.iconSource(item.app.icon) === "" && !root.icons.pending(item.app.icon))
+                }
+                letterOf: function (item) { return item.letter || root.appLetter(item.app) }
+                onClicked: if (dockStack.section) root.sectionLabelClick(dockStack.section, rowFeed.itemsOf(dockStack.section.key))
+                onHovered: function (inside, x, y) { dockRow.foldHover(dockStack.section, inside, x, y) }
+                onMoved: function (x, y) { rowFeed.dispatch({ type: "move", x: x, y: y }) }
+                Appear { id: stackAppear; fresh: dockStack.fresh; leaving: dockStack.leaving }
               }
             }
 
@@ -2745,6 +2877,8 @@ Item {
                 id: dockItem
                 required property string key
                 required property int index
+                required property bool fresh
+                required property bool leaving
                 // The Item itself, looked up by key in this Dock's rows; it keeps the last one found
                 // for the moment between an Item going and its delegate going. `section` is the
                 // Section it stands in (null in classic mode).
@@ -2767,7 +2901,10 @@ Item {
                 // would also focus/launch the Item it was just dropped near.
                 property bool wasDragged: false
 
-                opacity: dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1
+                // A row that comes or goes as its Section opens or folds grows or shrinks along the bar (Appear.qml).
+                Appear { id: itemAppear; fresh: dockItem.fresh; leaving: dockItem.leaving }
+                enabled: !dockItem.leaving
+                opacity: (dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1) * itemAppear.fade
 
                 // Items the dragged one has passed step aside by one slot, and a
                 // pressed Item shrinks a little before it is lifted.
@@ -2783,8 +2920,8 @@ Item {
                 }
                 scale: (mouseArea.pressedButtons & Qt.LeftButton) && dockRow.dragKey === "" ? 0.88 : 1
                 Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                width: dockRow.itemWidth
-                height: dockRow.slot.height
+                width: dockRow.vertical ? dockRow.itemWidth : dockRow.itemWidth * itemAppear.grow
+                height: dockRow.vertical ? dockRow.slot.height * itemAppear.grow : dockRow.slot.height
 
                 // The Active Window's highlight and the Attention tint (SPEC.md
                 // "Indicators"): CONTEXT.md says the Window Item itself is
