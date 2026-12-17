@@ -45,6 +45,7 @@ Service.qml	unqualified	panel
 Service.qml	unqualified	previewAnchor
 Service.qml	unqualified	previewPopup
 Service.qml	unqualified	previewState
+Service.qml	unqualified	reorder
 Service.qml	unqualified	revealState
 Service.qml	unqualified	root
 Service.qml	unqualified	rowFeed

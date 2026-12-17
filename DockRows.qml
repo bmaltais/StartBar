@@ -192,6 +192,14 @@ Scope {
     feed.foldState = Fold.initial()
   }
 
+  // The workspaces were renumbered (ReorderRunner.qml): what a hover had opened named Sections by their old ids, so they
+  // fold again, and the Section the monitor shows is the one that was shown (ids follow the workspace, not its place).
+  function refold() {
+    feed.resetFold()
+    feed.dispatch({ type: "active", key: feed.activeKey })
+    feed.schedule()
+  }
+
   onFrozenChanged: {
     if (feed.frozen || !feed.stale) return
     feed.stale = false
