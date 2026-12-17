@@ -43,7 +43,9 @@ The rules live in pure JavaScript modules with no Quickshell imports, so they ru
 | --- | --- |
 | `DockModel.js` | Which Items the Dock shows and in what order: Launch Order, Pins, Placed. It also takes Hyprland's toplevels to Items (`refreshItems`: Launch Order ranks, Windows held back until they have a class, App lookup, what changed) and decides where a drop is stored (`dropPlaced`: a Pin's position for settings, a Window's or Group's in memory). Tests give it plain objects shaped like the toplevels |
 | `DockConfig.js` | Settings: defaults, the effective view of the config entry, and every change to it |
+| `DockSections.js` | Workspace Sections (`workspaceSections`): `buildSections` (one Dock's Sections: the shelf, a monitor's workspaces labelled by slot, the scratchpad), `rows` (the Rows to draw, folded or open), where a Pin lives (`placePin`, `rotatePins`, `pinKeyOf`, `classicPins`) and the parse of Omarchy's `monitors/workspaces` and `workspaces-merged` files. It `.import`s `DockModel.js` |
 | `DockBarMenu.js` | The Bar menu: its rows (`barMenuRows`, each with the `setSettings` patch it writes) and the labels that size it and its submenu |
+| `DockSettingsSchema.js` | The settings window's pages and fields (`settingsSchema`: groups of fields with their type, range and `enabledWhen`); `DockConfig.settingsSchema` is the same function |
 | `DockSettingsWindow.js` | The settings window's search over `settingsSchema` and whether a field is enabled |
 | `DockInteraction.js` | Reveal and hide (one hold per holder: strip, dock, menus, Start menu, drag), and where a dragged Item lands |
 | `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots). The QML binds to these instead of choosing per edge |

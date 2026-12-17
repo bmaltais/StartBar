@@ -3,7 +3,7 @@
 // file loads as a JS import inside the shell and via `require` under Node for
 // the test suite.
 //
-// Search over the groups DockConfig.js's `settingsSchema` returns, and whether
+// Search over the groups `settingsSchema` (DockSettingsSchema.js) returns, and whether
 // a field can be changed right now.
 
 // The settings window's search: the groups of `groups` (settingsSchema())

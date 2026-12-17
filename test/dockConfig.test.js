@@ -338,3 +338,46 @@ test("a bar menu row's patch applies through setSettings", () => {
   const next = applyIntent({ alignment: "center", iconSize: 64 }, { type: "setSettings", patch: { alignment: "left" } });
   assert.deepEqual(next, { alignment: "left", iconSize: 64 });
 });
+
+test("workspacePins: positive-integer keys, string App ids, one home (the shelf wins), no empty workspaces", () => {
+  const view = effectiveView({
+    pins: ["a"],
+    workspacePins: { 153: ["b", "a", "b", 7, ""], "0": ["x"], "-4": ["x"], foo: ["x"], "01": ["x"], 152: ["c", "b"], 154: [], 155: "d" },
+  });
+  assert.deepEqual(view.workspacePins, { 152: ["c", "b"] }, "b is on the lowest workspace that lists it");
+  assert.deepEqual(effectiveView({ workspacePins: [1, 2] }).workspacePins, {});
+  assert.deepEqual(effectiveView(null).workspacePins, {});
+  assert.deepEqual(effectiveView({ pins: ["a"], workspacePins: { 160: ["b"], 152: ["c"] } }).allPins, ["a", "c", "b"]);
+});
+
+test("the Start menu mirrors the shelf and workspace Pins until it has Pins of its own", () => {
+  const entry = { pins: ["a"], workspacePins: { 152: ["b"] } };
+  assert.deepEqual(effectiveView(entry).startPins, ["a", "b"]);
+  assert.deepEqual(effectiveView({ startPins: ["z"], pins: ["a"] }).startPins, ["z"]);
+});
+
+test("pinAppTo puts an App in one home; unpinApp takes it from both; pinApp moves a workspace Pin to the shelf", () => {
+  const entry = { id: PLUGIN_ID, pins: ["a"], workspacePins: { 152: ["b"] }, iconSize: 40 };
+  let next = applyIntent(entry, { type: "pinAppTo", appId: "a", target: 152, index: 0 });
+  assert.deepEqual([next.pins, next.workspacePins], [[], { 152: ["a", "b"] }]);
+  assert.equal(next.iconSize, 40, "other keys survive");
+  next = applyIntent(next, { type: "pinAppTo", appId: "a", target: "shelf", index: 0 });
+  assert.deepEqual([next.pins, next.workspacePins], [["a"], { 152: ["b"] }]);
+  next = applyIntent(next, { type: "pinApp", appId: "b" });
+  assert.deepEqual([next.pins, "workspacePins" in next], [["a", "b"], false], "an emptied workspacePins leaves the entry");
+  next = applyIntent(entry, { type: "pinAppTo", appId: "b", target: 153 });
+  assert.deepEqual(next.workspacePins, { 153: ["b"] });
+  next = applyIntent(entry, { type: "unpinApp", appId: "b" });
+  assert.deepEqual([next.pins, "workspacePins" in next], [["a"], false]);
+  next = applyIntent(entry, { type: "unpinAppFromDrag", appId: "b" });
+  assert.deepEqual([next.pins, "workspacePins" in next], [["a"], false]);
+  assert.deepEqual(applyIntent(entry, { type: "pinApp", appId: "a" }).pins, ["a"]);
+  assert.deepEqual(applyIntent(entry, { type: "pinAppTo", appId: "b", target: "nowhere" }).workspacePins, { 152: ["b"] });
+});
+
+test("rotateWorkspacePins renumbers the workspace Pins along a path", () => {
+  const entry = { workspacePins: { 151: ["a"], 154: ["d"] }, pins: ["s"] };
+  const next = applyIntent(entry, { type: "rotateWorkspacePins", path: [154, 153, 152, 151] });
+  assert.deepEqual(next.workspacePins, { 152: ["a"], 151: ["d"] });
+  assert.deepEqual(next.pins, ["s"]);
+});

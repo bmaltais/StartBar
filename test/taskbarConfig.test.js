@@ -46,6 +46,8 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     previewSlide: true,
     showWorkspaceBadge: false,
     groupWindows: true,
+    workspaceSections: false,
+    foldSections: true,
     startHoverOpen: false,
     hideOmarchyDock: true,
     focusFollowsMouse: false,
@@ -292,4 +294,11 @@ test("Command keys: absent is the default, empty is unbound, junk is the default
   assert.equal(bar.keyShowDesktop, "ctrl+u");
   assert.equal(bar.keyStartMenu, "");
   assert.equal(bar.keySettings, "super+shift+s");
+});
+
+test("workspaceSections is off and foldSections on by default, and a non-boolean falls back", () => {
+  assert.equal(effectiveTaskbar({}).workspaceSections, false);
+  assert.equal(effectiveTaskbar({}).foldSections, true);
+  assert.equal(effectiveTaskbar({ workspaceSections: true, foldSections: false }).foldSections, false);
+  assert.equal(effectiveTaskbar({ workspaceSections: "yes" }).workspaceSections, false);
 });
