@@ -3013,7 +3013,8 @@ Item {
                 // beside them on the left and right.
                 Grid {
                   id: runningDot
-                  visible: !dockItem.isPin
+                  // A shelf Pin shows one dot for each of its Windows on the workspace this monitor shows.
+                  visible: !dockItem.isPin || (dockItem.modelData.count || 0) > 0
                   columns: dockRow.vertical ? 1 : 3
                   readonly property var place: DockGeometry.dots(root.taskbar.position, dockItem.width,
                     { y: icon.y, height: icon.height }, { width: runningDot.width, height: runningDot.height }, Style.spacing.xxs)
