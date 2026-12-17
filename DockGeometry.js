@@ -60,21 +60,100 @@ function reserves(e, start, clock) {
   return { start: startReserve, clock: clockReserve };
 }
 
-// The icon size: at most `iconSize`, inside the bar (`barHeight - 20`), and
-// smaller still when `count` Items would not fit the bar's length.
+// --- Slots ------------------------------------------------------------------
+//
+// The Dock's row is a list of rows (slots) of different lengths along the bar:
+// an Item, a workspace label, a folded stack of icons or a thin split. A row is
+// { key, kind: "item" | "label" | "stack" | "split", count }: `count` is the
+// number of icons in a stack (1-3) or the characters of a label. `extra` is
+// what an Item takes along the bar besides its icon (`slotExtra`); `vertical`
+// is true for a column of rows. Fit and drag both work from these lengths and
+// the offsets they make, never from `index * step`.
+
+var MIN_ICON = 16;
+// A stack's icons are STACK_SCALE of the icon size, each offset STACK_OFFSET of
+// that along the bar (Spacedock's folded stack).
+var STACK_SCALE = 0.82;
+var STACK_OFFSET = 0.42;
+var STACK_MAX = 3;
+// A label is a number of 1-3 characters, each at most LABEL_GLYPH of the icon
+// size wide (a font up to icon/2 high), between LABEL_PAD of room; in a column
+// the digits stand side by side, so only one line of text, LABEL_LINE of the icon.
+var LABEL_GLYPH = 0.3;
+var LABEL_LINE = 0.5;
+var LABEL_PAD = 8;
+// A split is a 1 px divider with 4 px either side.
+var SPLIT_LENGTH = 9;
+
+function stackSmall(icon) {
+  return Math.round(icon * STACK_SCALE);
+}
+
+function stackStep(icon) {
+  return Math.round(stackSmall(icon) * STACK_OFFSET);
+}
+
+// How long a row is along the bar. An Item is its icon plus `extra`, exactly
+// what the uniform row used (`iconSize + pad`, or the slot height in a column).
+function slotLength(row, icon, extra, vertical) {
+  var n = Math.max(1, Math.floor(row.count || 1));
+  if (row.kind === "stack") return stackSmall(icon) + stackStep(icon) * (Math.min(n, STACK_MAX) - 1);
+  if (row.kind === "label") return LABEL_PAD + (vertical ? Math.round(icon * LABEL_LINE) : n * Math.round(icon * LABEL_GLYPH));
+  if (row.kind === "split") return SPLIT_LENGTH;
+  return icon + extra;
+}
+
+// Where each row starts along the bar from the row's own start, and its length.
+function slotOffsets(rows, icon, extra, spacing, vertical) {
+  var out = [];
+  var at = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var length = slotLength(rows[i], icon, extra, vertical);
+    out.push({ start: at, length: length });
+    at += length + spacing;
+  }
+  return out;
+}
+
+// `count` Items, for a row of nothing but Items (every Dock before Sections).
+function itemRows(count) {
+  var rows = [];
+  for (var i = 0; i < count; i++) rows.push({ key: "item:" + i, kind: "item", count: 1 });
+  return rows;
+}
+
+function totalLength(rows, icon, extra, spacing, vertical) {
+  var total = spacing * Math.max(0, rows.length - 1);
+  for (var i = 0; i < rows.length; i++) total += slotLength(rows[i], icon, extra, vertical);
+  return total;
+}
+
+// The icon size: at most `iconSize`, inside the bar (`barHeight - 20`), and the
+// largest that fits `rows` inside the bar's length, but never under 16.
 // opts: { position, panelWidth, panelHeight, barHeight, iconSize, pad, spacing,
-//         edgePad, count, start: { size }, clock: { visible, width, height } }
+//         edgePad, rows, start: { size }, clock: { visible, width, height } }
 function iconSize(opts) {
   var e = edge(opts.position);
-  var base = Math.max(16, Math.min(opts.iconSize, opts.barHeight - 20));
-  if (opts.count <= 0) return base;
+  var base = Math.max(MIN_ICON, Math.min(opts.iconSize, opts.barHeight - 20));
+  var rows = opts.rows;
+  if (!rows || rows.length <= 0) return base;
   var r = reserves(e, opts.start, opts.clock);
   var extra = slotExtra(e, opts.pad);
   var length = e.vertical ? opts.panelHeight : opts.panelWidth;
   var maxLength = Math.max(0, length - opts.edgePad * 2 - 2 * (r.start + r.clock));
-  var available = Math.max(0, maxLength - opts.spacing * Math.max(0, opts.count - 1));
-  var natural = (base + extra) * opts.count;
-  return natural <= available ? base : Math.max(16, Math.floor(available / opts.count) - extra);
+  function fits(icon) {
+    return totalLength(rows, icon, extra, opts.spacing, e.vertical) <= maxLength;
+  }
+  if (fits(base)) return base;
+  // The length only grows with the icon: bisect for the largest that fits.
+  var lo = MIN_ICON;
+  var hi = base - 1;
+  while (lo < hi) {
+    var mid = Math.ceil((lo + hi) / 2);
+    if (fits(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }
 
 // Where the bar and what stands on it sit.
@@ -167,6 +246,10 @@ if (typeof module !== "undefined" && module.exports) {
     DEFAULT_POSITION: DEFAULT_POSITION,
     edge: edge,
     iconSize: iconSize,
+    slotExtra: slotExtra,
+    slotLength: slotLength,
+    slotOffsets: slotOffsets,
+    itemRows: itemRows,
     layout: layout,
     slot: slot,
     dots: dots,

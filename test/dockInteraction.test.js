@@ -60,62 +60,64 @@ test("setting a flag to its current value, or an unknown flag, changes nothing",
 });
 
 const row = { x: 100, y: 500, width: 400, height: 60 };
+// n Items of length 48 with 2 px between them: a slot every 50 px from the row's start.
+const uniform = (n) => Array.from({ length: n }, (_, i) => ({ start: i * 50, length: 48 }));
 
 test("dragMove names the slot under the ghost's centre, never past the first or last Item", () => {
   const d = DI.dragStart("pin:x", 0);
   // 4 Items, 50px apart from x=100: slots start at 100, 150, 200, 250
-  assert.equal(DI.dragMove(d, { x: 100 + 10, y: 530 }, row, 50, 40, 4).to, 0);
-  assert.equal(DI.dragMove(d, { x: 100 + 2 * 50 + 10, y: 530 }, row, 50, 40, 4).to, 2);
-  assert.equal(DI.dragMove(d, { x: 100 + 3 * 50 + 30, y: 530 }, row, 50, 40, 4).to, 3);
-  assert.equal(DI.dragMove(d, { x: 100 + 900, y: 530 }, row, 50, 40, 4).to, 3);
-  assert.equal(DI.dragMove(d, { x: 100 - 300, y: 530 }, row, 50, 40, 4).to, 0);
-  assert.equal(DI.dragMove(d, { x: 300, y: 530 }, row, 0, 40, 4).to, 0);
+  assert.equal(DI.dragMove(d, { x: 100 + 10, y: 530 }, row, uniform(4), 40).to, 0);
+  assert.equal(DI.dragMove(d, { x: 100 + 2 * 50 + 10, y: 530 }, row, uniform(4), 40).to, 2);
+  assert.equal(DI.dragMove(d, { x: 100 + 3 * 50 + 30, y: 530 }, row, uniform(4), 40).to, 3);
+  assert.equal(DI.dragMove(d, { x: 100 + 900, y: 530 }, row, uniform(4), 40).to, 3);
+  assert.equal(DI.dragMove(d, { x: 100 - 300, y: 530 }, row, uniform(4), 40).to, 0);
+  assert.equal(DI.dragMove(d, { x: 300, y: 530 }, row, [], 40).to, 0);
 });
 
 test("a drag starts on its own slot, so dropping it unmoved lands where it was", () => {
   assert.equal(DI.finalIndex(DI.dragStart("pin:b", 1)), 1);
-  const right = DI.dragMove(DI.dragStart("pin:a", 0), { x: 100 + 3 * 50 + 25, y: 530 }, row, 50, 40, 4);
+  const right = DI.dragMove(DI.dragStart("pin:a", 0), { x: 100 + 3 * 50 + 25, y: 530 }, row, uniform(4), 40);
   assert.equal(DI.finalIndex(right), 3);
   assert.deepEqual(DI.dragDrop(right, { x: 275, y: 530 }, row, 40, { pinned: true }), { action: "reorder", index: 3 });
-  const left = DI.dragMove(DI.dragStart("pin:d", 3), { x: 100 + 60, y: 530 }, row, 50, 40, 4);
+  const left = DI.dragMove(DI.dragStart("pin:d", 3), { x: 100 + 60, y: 530 }, row, uniform(4), 40);
   assert.equal(DI.finalIndex(left), 1);
 });
 
 test("the dragged Item's slot holds still while the Items between it and the target step aside", () => {
-  const right = DI.dragMove(DI.dragStart("a", 1), { x: 100 + 3 * 50 + 25, y: 530 }, row, 50, 40, 5);
-  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(right, i, 50)), [0, 0, -50, -50, 0]);
-  const left = DI.dragMove(DI.dragStart("d", 3), { x: 100 + 25, y: 530 }, row, 50, 40, 5);
-  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(left, i, 50)), [50, 50, 50, 0, 0]);
-  assert.deepEqual([0, 1, 2].map((i) => DI.slotShift(DI.dragStart("a", 1), i, 50)), [0, 0, 0]);
-  assert.equal(DI.slotShift(DI.initialDrag(), 2, 50), 0);
+  const right = DI.dragMove(DI.dragStart("a", 1), { x: 100 + 3 * 50 + 25, y: 530 }, row, uniform(5), 40);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(right, i, uniform(5), 2)), [0, 0, -50, -50, 0]);
+  const left = DI.dragMove(DI.dragStart("d", 3), { x: 100 + 25, y: 530 }, row, uniform(5), 40);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => DI.slotShift(left, i, uniform(5), 2)), [50, 50, 50, 0, 0]);
+  assert.deepEqual([0, 1, 2].map((i) => DI.slotShift(DI.dragStart("a", 1), i, uniform(5), 2)), [0, 0, 0]);
+  assert.equal(DI.slotShift(DI.initialDrag(), 2, uniform(5), 2), 0);
 });
 
 test("the ghost's left edge stops at the first and last slot while the pointer goes on", () => {
   // 4 Items from x=100, 50px apart: the last slot starts at 250
-  assert.equal(DI.clampGhostX(10, row, 50, 4), 100);
-  assert.equal(DI.clampGhostX(180, row, 50, 4), 180);
-  assert.equal(DI.clampGhostX(900, row, 50, 4), 250);
-  assert.equal(DI.clampGhostX(300, row, 50, 0), 100);
+  assert.equal(DI.clampGhostX(10, row, uniform(4)), 100);
+  assert.equal(DI.clampGhostX(180, row, uniform(4)), 180);
+  assert.equal(DI.clampGhostX(900, row, uniform(4)), 250);
+  assert.equal(DI.clampGhostX(300, row, uniform(0)), 100);
 });
 
 test("a drag is outside only once it leaves the bar vertically, by half an icon", () => {
   const d = DI.dragStart("pin:x", 1);
-  assert.equal(DI.dragMove(d, { x: 300, y: 530 }, row, 50, 40, 5).outside, false);
-  assert.equal(DI.dragMove(d, { x: 300, y: 500 - 20 }, row, 50, 40, 5).outside, false);
-  assert.equal(DI.dragMove(d, { x: 300, y: 500 - 21 }, row, 50, 40, 5).outside, true);
-  assert.equal(DI.dragMove(d, { x: 300, y: 560 + 21 }, row, 50, 40, 5).outside, true);
+  assert.equal(DI.dragMove(d, { x: 300, y: 530 }, row, uniform(5), 40).outside, false);
+  assert.equal(DI.dragMove(d, { x: 300, y: 500 - 20 }, row, uniform(5), 40).outside, false);
+  assert.equal(DI.dragMove(d, { x: 300, y: 500 - 21 }, row, uniform(5), 40).outside, true);
+  assert.equal(DI.dragMove(d, { x: 300, y: 560 + 21 }, row, uniform(5), 40).outside, true);
   // sideways it only stops at the end of the row
-  assert.equal(DI.dragMove(d, { x: 100 + 400 + 300, y: 530 }, row, 50, 40, 5).outside, false);
+  assert.equal(DI.dragMove(d, { x: 100 + 400 + 300, y: 530 }, row, uniform(5), 40).outside, false);
 });
 
 test("dragMove with no drag in progress returns the idle drag unchanged", () => {
   const idle = DI.initialDrag();
-  assert.equal(DI.dragMove(idle, { x: 0, y: 0 }, row, 50, 40, 5), idle);
+  assert.equal(DI.dragMove(idle, { x: 0, y: 0 }, row, uniform(5), 40), idle);
   assert.equal(DI.dragActive(idle), false);
 });
 
 test("dropping inside reorders to the slot it shows", () => {
-  const d = DI.dragMove(DI.dragStart("pin:x", 3), { x: 100 + 2 * 50 + 25, y: 530 }, row, 50, 40, 5);
+  const d = DI.dragMove(DI.dragStart("pin:x", 3), { x: 100 + 2 * 50 + 25, y: 530 }, row, uniform(5), 40);
   assert.deepEqual(DI.dragDrop(d, { x: 225, y: 530 }, row, 40, { pinned: true }), { action: "reorder", index: 2 });
 });
 
@@ -140,5 +142,94 @@ test("onAxis hands a column's drag to the rules along x, and leaves a row's alon
   });
   const d = DI.dragStart("pin:a", 0);
   const f = DI.onAxis(true, { x: 20, y: 40 + 2 * 50 + 10 }, { x: 4, y: 40, width: 50, height: 200 });
-  assert.equal(DI.dragMove(d, f.ghost, f.row, 50, 40, 4).to, 2);
+  assert.equal(DI.dragMove(d, f.ghost, f.row, uniform(4), 40).to, 2);
+});
+
+// --- Rows of different lengths ------------------------------------------------
+//
+// a (46), a stack of three (47), b (46) and a split (9), 2 px apart, from x=100:
+// starts 0, 48, 97, 145.
+const G = require("../DockGeometry.js");
+const mixed = G.slotOffsets([
+  { key: "a", kind: "item", count: 1 },
+  { key: "s", kind: "stack", count: 3 },
+  { key: "b", kind: "item", count: 1 },
+  { key: "split", kind: "split", count: 1 },
+  { key: "c", kind: "item", count: 1 },
+], 30, 16, 2);
+
+test("the target is the slot under the ghost's centre, whatever the slots' lengths", () => {
+  const d = DI.dragStart("a", 0);
+  const at = (x) => DI.dragMove(d, { x: 100 + x, y: 530 }, row, mixed, 40).to;
+  assert.deepEqual(mixed.map((o) => o.start), [0, 48, 97, 145, 156]);
+  assert.equal(at(10), 0);
+  assert.equal(at(47), 0);
+  assert.equal(at(48), 1, "the stack's first pixel");
+  assert.equal(at(70), 1, "across the stack");
+  assert.equal(at(96), 1);
+  assert.equal(at(97), 2);
+  assert.equal(at(150), 3, "the thin split is a slot of its own");
+  assert.equal(at(156), 4);
+  assert.equal(at(900), 4);
+  assert.equal(at(-30), 0);
+});
+
+test("dragging an Item across a stack lands on the index after it", () => {
+  const d = DI.dragMove(DI.dragStart("a", 0), { x: 100 + 110, y: 530 }, row, mixed, 40);
+  assert.equal(d.to, 2);
+  assert.deepEqual(DI.dragDrop(d, { x: 210, y: 530 }, row, 40, { pinned: true }), { action: "reorder", index: 2 });
+  const back = DI.dragMove(DI.dragStart("b", 2), { x: 100 + 60, y: 530 }, row, mixed, 40);
+  assert.equal(back.to, 1);
+});
+
+test("rows the dragged one passes move by its own length and the spacing", () => {
+  // a (46) dragged right to slot 2: the stack and b step left by 48
+  const right = DI.dragMove(DI.dragStart("a", 0), { x: 100 + 110, y: 530 }, row, mixed, 40);
+  assert.deepEqual(mixed.map((_, i) => DI.slotShift(right, i, mixed, 2)), [0, -48, -48, 0, 0]);
+  // the stack (47) dragged right past b: b steps left by 49
+  const stackRight = DI.dragMove(DI.dragStart("s", 1), { x: 100 + 110, y: 530 }, row, mixed, 40);
+  assert.deepEqual(mixed.map((_, i) => DI.slotShift(stackRight, i, mixed, 2)), [0, 0, -49, 0, 0]);
+  // c (46) dragged left across the split and b: both step right by 48
+  const left = DI.dragMove(DI.dragStart("c", 4), { x: 100 + 100, y: 530 }, row, mixed, 40);
+  assert.equal(left.to, 2);
+  assert.deepEqual(mixed.map((_, i) => DI.slotShift(left, i, mixed, 2)), [0, 0, 48, 48, 0]);
+});
+
+test("the ghost stops where its own length reaches the row's end", () => {
+  // the row ends at 156 + 46 = 202: a stack (47) drawn from its left edge stops at 155
+  assert.equal(DI.clampGhostX(900, row, mixed, 47), 100 + 202 - 47);
+  assert.equal(DI.clampGhostX(900, row, mixed), 100 + 156);
+  assert.equal(DI.clampGhostX(0, row, mixed, 47), 100);
+});
+
+test("the settle position is the slot's start once the rows have moved", () => {
+  const rows = [
+    { key: "a", kind: "item", count: 1 },
+    { key: "s", kind: "stack", count: 3 },
+    { key: "b", kind: "item", count: 2 - 1 },
+    { key: "l", kind: "label", count: 2 },
+    { key: "c", kind: "item", count: 1 },
+  ];
+  const before = G.slotOffsets(rows, 30, 16, 2);
+  for (let from = 0; from < rows.length; from++) {
+    for (let to = 0; to < rows.length; to++) {
+      const moved = rows.slice();
+      moved.splice(to, 0, moved.splice(from, 1)[0]);
+      const after = G.slotOffsets(moved, 30, 16, 2);
+      assert.equal(DI.landingStart(before, from, to), after[to].start, `${from} -> ${to}`);
+      // and the rows that stepped aside are where slotShift put them
+      const d = { key: "x", from, to, outside: false };
+      moved.forEach((r, i) => {
+        if (i === to) return;
+        const was = rows.indexOf(r);
+        assert.equal(before[was].start + DI.slotShift(d, was, before, 2), after[i].start, `${from} -> ${to}: ${r.key}`);
+      });
+    }
+  }
+});
+
+test("a uniform row lands where index * step put it", () => {
+  assert.equal(DI.landingStart(uniform(5), 0, 3), 150);
+  assert.equal(DI.landingStart(uniform(5), 4, 1), 50);
+  assert.equal(DI.landingStart(uniform(5), 2, 2), 100);
 });
