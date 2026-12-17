@@ -5,7 +5,7 @@
   "version": "2.0.0",
   "author": "Bernard Maltais",
   "license": "MIT",
-  "description": "A Windows 11-style taskbar with a Start menu for Omarchy: every open window on every workspace and monitor, plus pinned apps.",
+  "description": "A Windows 11-style taskbar with a Start menu for Omarchy: every open window on every workspace and monitor, plus pinned apps, optionally grouped by workspace.",
   "kinds": ["service"],
   "keepLoaded": true,
   "entryPoints": {

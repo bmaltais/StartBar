@@ -112,6 +112,8 @@ Right-click any Item and choose **Pin** to keep its App in the Dock whether or n
 
 Pins persist across restarts in the shell config above (the `pins` array on the Dock's entry, in order).
 
+With `workspaceSections` on, a Pin can instead belong to one workspace: `workspacePins` on the same entry maps a workspace's id to its Pins in order (`"workspacePins": { "153": ["thunderbird"] }`; any positive id, and a workspace from an unplugged monitor under the id it had before Omarchy merged it). An App is pinned in one place only, the shelf (`pins`) or one workspace, and turning Sections off keeps every Pin.
+
 ## Drag behaviour
 
 - **Drag within the Dock** reorders Items: the Items in between step aside to show where it would land, and the dragged one stops at the first or last slot. The dropped position becomes Placed: a Placed Pin keeps that position permanently; a Placed Window Item keeps it only until that Window closes, after which the Item falls back to Launch Order.

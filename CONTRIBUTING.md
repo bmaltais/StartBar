@@ -141,12 +141,12 @@ To see a change on your own shell, `scripts/reload` restarts it with this checko
 
 ### Retaking screenshots and animations
 
-The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif` and `settings-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
+The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif` and `settings-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `sections.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
 
 ```sh
 scripts/hero.sh --install       # the tour at the top of the README (about three minutes)
 scripts/clips.sh                # the five clips, installed (or: scripts/clips.sh start-menu settings)
-scripts/screenshots.sh --install   # the stills (--only NAME,NAME takes some)
+scripts/screenshots.sh --install   # the stills (--only NAME,NAME takes some; `sections` is the Dock grouped by workspace)
 scripts/make-preview.sh         # preview.png at the repo root, the marketplace's picture: rerun it after retaking a still it uses
 ```
 
