@@ -45,6 +45,8 @@ function settingsSchema() {
       title: "Windows",
       fields: [
         { key: "groupWindows", label: "Group windows of one app", type: "bool", hint: "One stacked icon per app; hover it to pick a window" },
+        { key: "workspaceSections", label: "Group by workspace", type: "bool", hint: "The Dock shows each workspace's apps as a Section with its number; pin an app to a workspace" },
+        { key: "foldSections", label: "Fold other workspaces", type: "bool", hint: "A workspace you are not on becomes a stack of its icons; rest the pointer on it to open it", enabledWhen: { key: "workspaceSections", is: true } },
         { key: "showPreviews", label: "Window previews", type: "bool", hint: "Hover thumbnails" },
         { key: "previewSlide", label: "Slide-up preview", type: "bool", hint: "The preview rises out of the Dock edge when it appears", enabledWhen: { key: "showPreviews", is: true } },
         { key: "previewPeek", label: "Show window on preview hover", type: "bool", hint: "Hovering a thumbnail brings that window into view; moving away puts things back", enabledWhen: { key: "showPreviews", is: true } },

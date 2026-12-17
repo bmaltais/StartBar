@@ -136,3 +136,9 @@ test("search groups results by page, and a blank or unmatched query gives none",
   assert.deepEqual(pages, ["Windows"]);
   assert.ok(searchSettings(settingsSchema(), "icon").map((g) => g.title).length >= 2);
 });
+
+test("Group by workspace is on the Windows page, and Fold other workspaces is enabled only with it", () => {
+  const windows = settingsSchema().find((g) => g.title === "Windows").fields;
+  assert.ok(windows.some((f) => f.key === "workspaceSections"));
+  assert.deepEqual(windows.find((f) => f.key === "foldSections").enabledWhen, { key: "workspaceSections", is: true });
+});

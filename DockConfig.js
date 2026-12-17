@@ -28,6 +28,7 @@
 .import "SnapKeys.js" as SnapKeys
 .import "CommandKeys.js" as CommandKeys
 .import "DockSettingsSchema.js" as DockSettingsSchema
+.import "DockSections.js" as DockSections
 
 var DEFAULT_ICON_SIZE = 48;
 var DEFAULT_REVEAL_DELAY_MS = 200;
@@ -158,6 +159,8 @@ function effectiveTaskbar(entry) {
     previewSlide: booleanOr(source.previewSlide, true),
     showWorkspaceBadge: booleanOr(source.showWorkspaceBadge, false),
     groupWindows: booleanOr(source.groupWindows, true),
+    workspaceSections: booleanOr(source.workspaceSections, false),
+    foldSections: booleanOr(source.foldSections, true),
     startHoverOpen: booleanOr(source.startHoverOpen, false),
     hideOmarchyDock: booleanOr(source.hideOmarchyDock, true),
     focusFollowsMouse: booleanOr(source.focusFollowsMouse, false),
@@ -210,6 +213,24 @@ function mergeSettings(entry, patch) {
   return next;
 }
 
+// Pins to workspaces (DockSections.js): { "<workspace id>": [appId] } with positive-integer keys, each an
+// App id, in one home only: an App on the shelf (`pins`) is on no workspace, and on the lowest workspace id
+// that lists it otherwise. A workspace with none is dropped.
+function effectiveWorkspacePins(source, pins) {
+  var raw = isPlainObject(source.workspacePins) ? source.workspacePins : {};
+  var taken = {};
+  for (var p = 0; p < pins.length; p++) taken[pins[p]] = true;
+  var ids = Object.keys(raw).filter(function (key) { return DockSections.idOf(key) !== null; });
+  ids.sort(function (a, b) { return a - b; });
+  var out = {};
+  for (var i = 0; i < ids.length; i++) {
+    var list = uniqueStrings(raw[ids[i]]).filter(function (appId) { return !taken[appId]; });
+    for (var a = 0; a < list.length; a++) taken[list[a]] = true;
+    if (list.length > 0) out[ids[i]] = list;
+  }
+  return out;
+}
+
 // The settings window's pages: DockSettingsSchema.js holds them.
 function settingsSchema() {
   return DockSettingsSchema.settingsSchema();
@@ -225,6 +246,8 @@ function effectiveView(entry) {
   var settings = effectiveSettings(source);
   var taskbar = effectiveTaskbar(source);
   var pins = uniqueStrings(source.pins);
+  var workspacePins = effectiveWorkspacePins(source, pins);
+  var allPins = DockSections.classicPins(pins, workspacePins);
   var startPlaces = Array.isArray(source.startPlaces) ? uniqueStrings(source.startPlaces) : null;
   var values = {};
   for (var k in settings) values[k] = settings[k];
@@ -234,8 +257,10 @@ function effectiveView(entry) {
     settings: settings,
     taskbar: taskbar,
     pins: pins,
+    workspacePins: workspacePins,
+    allPins: allPins,
     placements: effectivePlacements(source),
-    startPins: Array.isArray(source.startPins) ? uniqueStrings(source.startPins) : pins.slice(),
+    startPins: Array.isArray(source.startPins) ? uniqueStrings(source.startPins) : allPins.slice(),
     recentApps: uniqueStrings(source.recentApps),
     startPlaces: startPlaces,
     values: values,
@@ -265,9 +290,26 @@ function pushedRecent(recent, appId) {
   return [appId].concat(withoutId(recent, appId)).slice(0, MAX_RECENT_APPS);
 }
 
+// A Pins patch: the shelf and the workspace Pins, an empty workspace Pins object left out of the entry.
+function pinHomes(next) {
+  return { pins: next.pins, workspacePins: emptyToUnset(next.workspacePins) };
+}
+
+function emptyToUnset(workspacePins) {
+  return Object.keys(workspacePins).length > 0 ? workspacePins : undefined;
+}
+
 // The next entry after a named intent (see the header). Intents:
 //   { type: "pinApp", appId } / { type: "unpinApp", appId }
-//       add to / remove from the Dock's Pins; a no-op when already so.
+//       add to / remove from the Dock's Pins (the shelf; unpinApp also takes the
+//       App off every workspace); a no-op when already so. An App has one home,
+//       so pinApp takes it off the workspaces.
+//   { type: "pinAppTo", appId, target, index }
+//       pin to `target`, "shelf" or a workspace's Pin key (DockSections.pinKeyOf),
+//       at `index` of that list, and nowhere else (DockSections.placePin).
+//   { type: "rotateWorkspacePins", path }
+//       the workspace Pins after workspaces were renumbered along `path`
+//       (DockSections.rotatePins).
 //   { type: "unpinAppFromDrag", appId }
 //       unpin, and drop that Pin's Placed position in the same entry
 //       (docs/SPEC.md "Input": drag out of the Dock).
@@ -295,10 +337,12 @@ function applyIntent(entry, intent) {
   var kind = isPlainObject(intent) ? intent.type : null;
   var appId = isPlainObject(intent) && typeof intent.appId === "string" && intent.appId.length > 0 ? intent.appId : null;
   var patch = {};
-  if (kind === "pinApp" && appId) patch.pins = withId(view.pins, appId);
-  else if (kind === "unpinApp" && appId) patch.pins = withoutId(view.pins, appId);
+  if (kind === "pinApp" && appId) patch = pinHomes(view.pins.indexOf(appId) >= 0 ? view : DockSections.placePin(view, appId, "shelf"));
+  else if (kind === "pinAppTo" && appId) patch = pinHomes(DockSections.placePin(view, appId, intent.target, intent.index));
+  else if (kind === "unpinApp" && appId) patch = pinHomes(DockSections.withoutPin(view, appId));
+  else if (kind === "rotateWorkspacePins") patch.workspacePins = emptyToUnset(DockSections.rotatePins(view.workspacePins, intent.path));
   else if (kind === "unpinAppFromDrag" && appId) {
-    patch.pins = withoutId(view.pins, appId);
+    patch = pinHomes(DockSections.withoutPin(view, appId));
     patch.placements = unplaced(view.placements, "pin:" + appId); // DockModel.pinKey
   } else if (kind === "setPlacements") {
     patch.placements = effectivePlacements({ placements: intent.placements });
