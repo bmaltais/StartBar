@@ -203,6 +203,22 @@ test("a label fits 1-3 digits and a split is a thin divider", () => {
   assert.equal(G.slotLength(split, 48, 16), 9);
 });
 
+test("a label after another Section starts with a gap of three quarters of an icon, along a row or a column", () => {
+  const next = (count) => Object.assign(label(count), { gap: true });
+  assert.equal(G.labelLead(next(1), 30), 23);
+  assert.equal(G.labelLead(label(1), 30), 0, "the first label has no one to be set apart from");
+  assert.equal(G.slotLength(next(1), 30, 16), 17 + 23);
+  assert.equal(G.slotLength(next(1), 30, 8, true), 23 + 23);
+  assert.equal(G.slotLength(Object.assign(item("a"), { gap: true }), 30, 16), 46, "only a label has one");
+  const rows = [item("a"), next(1), item("b")];
+  assert.deepEqual(G.slotOffsets(rows, 30, 16, 2), [
+    { start: 0, length: 46 }, { start: 48, length: 40 }, { start: 90, length: 46 },
+  ]);
+  const fit = (gap) => G.iconSize({ position: "bottom", panelWidth: 160, panelHeight: 80, barHeight: 80, iconSize: 48, pad: 16, spacing: 2, edgePad: 0, start: { size: 0 }, clock: { visible: false, width: 0, height: 0 }, rows: [item("a"), gap ? next(1) : label(1), item("b")] });
+  assert.equal(fit(false), 48);
+  assert.ok(fit(true) < 48, "the fit counts the gap");
+});
+
 test("slotOffsets lays the rows end to end with the spacing between", () => {
   const rows = [label(1), stack(3), item("a"), split, item("b")];
   assert.deepEqual(G.slotOffsets(rows, 30, 16, 2), [

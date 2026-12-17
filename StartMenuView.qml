@@ -93,7 +93,7 @@ Item {
     allFlat: startMenu.catalog.allFlat,
     letterRows: startMenu.catalog.letterRows,
     startPinIds: startMenu.settings.startPins,
-    dockPinIds: startMenu.settings.pins,
+    dockPinIds: startMenu.settings.allPins,
   })
 
   function send(event) {

@@ -98,8 +98,22 @@ function slotLabel(id, block, name) {
   return slot === BLOCK_SIZE ? "0" : String(slot);
 }
 
-function isHere(window, monitor) {
-  return !window.monitor || window.monitor === monitor;
+// The connector of the monitor whose block holds workspace `id`, or null when no known block does.
+function monitorOfBlock(id, blocks) {
+  for (var monitor in blocks || {}) if (own(blocks, monitor) && inBlock(id, blocks[monitor])) return monitor;
+  return null;
+}
+
+// Whether `window` belongs on this Dock's monitor. A Window on a hidden workspace (minimized, Show desktop) is on that
+// special workspace's monitor, which says nothing about where it lives: it goes to the monitor whose Omarchy block
+// holds the workspace it came from (`ctx.origins`), and falls back to the Window's own monitor when that is unknown.
+function isHere(window, ctx) {
+  var hidden = Hidden.kind(window.workspace);
+  if ((hidden === "minimized" || hidden === "showdesktop") && own(ctx.origins, window.id)) {
+    var owner = monitorOfBlock(sectionIdOf(ctx.origins[window.id]), ctx.blocks);
+    if (owner !== null) return owner === ctx.monitor;
+  }
+  return !window.monitor || window.monitor === ctx.monitor;
 }
 
 // The workspace id whose Section holds `window`, or "scratch"; special means a name starting "special:" (Hidden.kind),
@@ -119,10 +133,6 @@ function appKey(item) {
   return item.app ? "app:" + item.app.id : "class:" + item.window.class;
 }
 
-function appIdOf(item) {
-  return item.kind === "pin" ? item.appId : item.app ? item.app.id : null;
-}
-
 function setOf(list) {
   var set = {};
   for (var i = 0; i < list.length; i++) set[list[i]] = true;
@@ -136,7 +146,7 @@ function pinList(value) {
 // An Item's `home`; an App pinned to the shelf is a Pin everywhere, so its Window Items offer Unpin.
 function mark(items, workspaceSet, shelfSet) {
   for (var i = 0; i < items.length; i++) {
-    var id = appIdOf(items[i]);
+    var id = DockModel.appIdOf(items[i]);
     items[i].home = id !== null && workspaceSet[id] ? "workspace" : id !== null && shelfSet[id] ? "shelf" : null;
     if (items[i].home === "shelf") items[i].pinned = true;
   }
@@ -178,7 +188,7 @@ function buildSections(windows, ctx) {
 
   for (var w = 0; w < windows.length; w++) {
     var window = windows[w];
-    if (!isHere(window, c.monitor)) continue;
+    if (!isHere(window, c)) continue;
     var bucket = bucketOf(window, c);
     if (bucket === "scratch") {
       scratch.push(window);

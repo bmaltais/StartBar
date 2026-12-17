@@ -333,6 +333,24 @@ function buildDockItems(windows, resolveApp, pins, resolveAppById, placements, g
 // `canLaunch` mirrors "New Window launches another instance": there must
 // be a resolved App to launch. `canClose` is true only for a Window Item;
 // a bare Pin has no Window to close.
+// The Windows an Item stands for: a Group's (or a shelf Pin's) `windows`, else its one `window`, else none.
+function windowsOf(item) {
+  if (item.windows && item.windows.length > 0) return item.windows;
+  return item.window ? [item.window] : [];
+}
+
+// The Window after the Active one in `windows`, wrapping round; the first when none is active, undefined for none.
+function nextWindow(windows) {
+  var at = -1;
+  for (var i = 0; i < windows.length; i++) if (windows[i].active) at = i;
+  return windows[(at + 1) % windows.length];
+}
+
+// The App id an Item pins and unpins under: a Pin's own, or a Window Item's resolved App's; null when it has none.
+function appIdOf(item) {
+  return item.kind === "pin" ? item.appId : item.app ? item.app.id : null;
+}
+
 function menuFor(item) {
   var pinned = item.kind === "pin" || !!item.pinned;
   return {
@@ -468,6 +486,21 @@ function openedWindow(data) {
 }
 
 // The Window record buildDockItems takes, from one toplevel.
+// A toplevel's tags as a plain array. Quickshell hands `lastIpcObject.tags` over as a list wrapper that
+// `Array.isArray` rejects but that has a length and indexes like an array.
+function tagList(tags) {
+  return tags && typeof tags.length === "number" && typeof tags !== "string" ? Array.prototype.slice.call(tags) : [];
+}
+
+function minimizedFrom(tags) {
+  var list = tagList(tags);
+  for (var i = 0; i < list.length; i++) {
+    var match = /^omarchy-minimized-from-([1-9][0-9]{0,9})$/.exec(String(list[i]));
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
 function windowFromToplevel(toplevel, openedAt) {
   var info = toplevel.lastIpcObject || {};
   var workspaceId = toplevel.workspace ? toplevel.workspace.id : info.workspace && info.workspace.id;
@@ -488,7 +521,9 @@ function windowFromToplevel(toplevel, openedAt) {
     pinned: !!info.pinned,
     // On one of Omarchy's window-mode (floating) workspaces, where a Window the
     // mode left tiled (a maximized one) is still one of its Windows.
-    windowMode: Array.isArray(info.tags) && info.tags.indexOf("omarchy-floating-workspace") >= 0,
+    windowMode: tagList(info.tags).indexOf("omarchy-floating-workspace") >= 0,
+    // The workspace id Omarchy's minimize tag says this Window came from (DockSections.js puts it back in that Section), or null.
+    minimizedFrom: minimizedFrom(info.tags),
   };
 }
 
@@ -603,6 +638,7 @@ function refreshItems(state, input) {
     held: held,
     titles: titles,
     handles: handles,
+    windows: windows,
   };
 }
 
@@ -688,6 +724,10 @@ if (typeof module !== "undefined" && module.exports) {
     windowActions: windowActions,
     movedPlacements: movedPlacements,
     menuFor: menuFor,
+    tagList: tagList,
+    windowsOf: windowsOf,
+    nextWindow: nextWindow,
+    appIdOf: appIdOf,
     PIN_KEY_PREFIX: PIN_KEY_PREFIX,
     pinKey: pinKey,
     isPinKey: isPinKey,

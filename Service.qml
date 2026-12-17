@@ -31,6 +31,7 @@ import "DockMonitors.js" as DockMonitors
 import "DockShowDesktop.js" as DockShowDesktop
 import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
+import "DockSectionActions.js" as DockSectionActions
 
 Item {
   id: root
@@ -134,6 +135,10 @@ Item {
     property int revealDelayMs: DockConfig.DEFAULT_REVEAL_DELAY_MS
     property int hideDelayMs: DockConfig.DEFAULT_HIDE_DELAY_MS
     property var pins: []
+    // Every App pinned anywhere (the shelf, then each workspace): classic mode shows them all, so turning
+    // Sections off loses no Pin, and the Start menu reads them as the Dock's Pins.
+    property var allPins: []
+    property var workspacePins: ({})
     property var taskbar: DockConfig.effectiveView(null).taskbar
     property bool glassy: false
     // A Placed Pin's own position (CONTEXT.md "Placed"), persisted here
@@ -149,7 +154,7 @@ Item {
     property var startPlaces: null
     property var values: DockConfig.effectiveView(null).values
 
-    onPinsChanged: dockState.refresh()
+    onAllPinsChanged: dockState.refresh()
     onPlacementsChanged: dockState.refresh()
     // groupWindows changes the Items themselves; any other bar setting
     // leaves the signature unchanged, so refresh() drops it again.
@@ -166,6 +171,8 @@ Item {
       dockSettings.taskbar = view.taskbar
       dockSettings.glassy = !!(shellConfig && shellConfig.bar && shellConfig.bar.background === "glassy")
       dockSettings.pins = view.pins
+      dockSettings.allPins = view.allPins
+      dockSettings.workspacePins = view.workspacePins
       dockSettings.placements = view.placements
       dockSettings.startPins = view.startPins
       dockSettings.recentApps = view.recentApps
@@ -234,8 +241,6 @@ Item {
   // the others. Named dockState, not state — every Item already has a
   // built-in `state` property, which would silently shadow an id of that
   // name in any binding written inside an Item (Repeater, Row, ...).
-  ListModel { id: dockItemKeys }
-
   QtObject {
     id: dockState
 
@@ -245,6 +250,8 @@ Item {
     property var itemsState: DockModel.newItemsState()
     property bool holding: false
     property var items: []
+    // The Windows those Items were built from, for each Dock's Sections (DockRows.qml).
+    property var windows: []
     // HyprlandToplevel by Window address, for the taskbar's hover previews
     // (the Wayland handle ScreencopyView captures hangs off it).
     property var toplevelByAddress: ({})
@@ -259,7 +266,7 @@ Item {
       var next = DockModel.refreshItems(dockState.itemsState, {
         toplevels: Hyprland.toplevels ? Hyprland.toplevels.values : [],
         now: Date.now(),
-        pins: dockSettings.pins,
+        pins: dockSettings.allPins,
         pinPlacements: dockSettings.placements,
         grouped: !!(root.taskbar && root.taskbar.groupWindows),
         lookup: function (name) { return DesktopEntries.heuristicLookup(name) },
@@ -271,34 +278,8 @@ Item {
       dockState.toplevelByAddress = next.handles
       dockState.titles = next.titles
       if (!next.changed) return
+      dockState.windows = next.windows
       dockState.items = next.items
-      dockState.syncItemModel(next.items)
-    }
-
-    // The Dock's Repeater runs over dockItemKeys, one row per Item key, and
-    // each delegate looks its Item up in itemByKey. Replacing the Items
-    // array instead would tear down and rebuild every delegate on any
-    // reorder, so a drop made every icon flash as it loaded again. Here an
-    // Item that stays keeps its delegate, and a reorder is a `move`
-    // (DockModel.keyOps works out the steps).
-    property var itemByKey: ({})
-
-    function syncItemModel(next) {
-      var byKey = {}
-      var nextKeys = []
-      for (let n = 0; n < next.length; n++) {
-        byKey[next[n].key] = next[n]
-        nextKeys.push(next[n].key)
-      }
-      var current = []
-      for (let r = 0; r < dockItemKeys.count; r++) current.push(dockItemKeys.get(r).key)
-      dockState.itemByKey = byKey
-      var ops = DockModel.keyOps(current, nextKeys)
-      for (let o = 0; o < ops.length; o++) {
-        if (ops[o].op === "remove") dockItemKeys.remove(ops[o].at)
-        else if (ops[o].op === "move") dockItemKeys.move(ops[o].from, ops[o].to, 1)
-        else dockItemKeys.insert(ops[o].at, { key: ops[o].key })
-      }
     }
   }
 
@@ -324,7 +305,9 @@ Item {
         let app = opened.class ? root.resolveApp({ class: opened.class }) : null
         if (app && app.id) dockSettings.apply({ type: "pushRecentApp", appId: app.id })
         // docs/SPEC.md "New window workspace"
-        if (root.taskbar && root.taskbar.newWindowWorkspace !== "off") {
+        let taken = DockSectionActions.takeExemption(root.launchExempt, app ? app.id : null, Date.now())
+        root.launchExempt = taken.map
+        if (root.taskbar && root.taskbar.newWindowWorkspace !== "off" && !taken.exempt) {
           let command = DockHyprland.openOnOwnWorkspace(opened.address, root.taskbar.newWindowWorkspace)
           if (command) Quickshell.execDetached(command)
         }
@@ -482,6 +465,96 @@ Item {
     app.execute()
   }
 
+  // Workspace Sections (DockSectionActions.js decides, these run it). A launch from a Section or a label is not
+  // moved by newWindowWorkspace: the launched App's first Window is left where it opens.
+  property var launchExempt: ({})
+  // Launches waiting for their workspace: [{ target, launches: [{ app, run }] }], one switch and 250 ms each, in order.
+  property var launchQueue: []
+  property var launchNow: []
+
+  function exemptLaunch(app) {
+    root.launchExempt = DockSectionActions.exempt(root.launchExempt, app ? app.id : null, Date.now())
+  }
+
+  // Starts `app` (or runs `run`, one of its desktop actions) from outside a workspace: as a launch from a Section.
+  function launchFromSection(app, run) {
+    root.exemptLaunch(app)
+    if (run) run()
+    else root.launchApp(app)
+  }
+
+  // After a switch to the Section's workspace the new Window must open there, so each launch waits for its switch.
+  // A second click while one waits queues behind it: nothing is dropped.
+  function launchAfterSwitch(target, launches) {
+    root.launchQueue = root.launchQueue.concat([{ target: target, launches: launches }])
+    if (!launchTimer.running) root.launchNext()
+  }
+
+  function launchNext() {
+    if (root.launchQueue.length === 0) return
+    var next = root.launchQueue[0]
+    root.launchQueue = root.launchQueue.slice(1)
+    root.launchNow = next.launches
+    root.switchWorkspace(next.target)
+    launchTimer.start()
+  }
+
+  Timer {
+    id: launchTimer
+    interval: 250
+    onTriggered: {
+      var launches = root.launchNow
+      root.launchNow = []
+      for (let i = 0; i < launches.length; i++) root.launchFromSection(launches[i].app, launches[i].run)
+      root.launchNext()
+    }
+  }
+
+  function switchWorkspace(target) {
+    var command = DockSectionActions.switchWorkspace(target)
+    if (command) Quickshell.execDetached(command)
+  }
+
+  // A launch from `section` (null in classic mode, where it is a plain launch): in a workspace Section the App
+  // starts on that workspace, which is shown first.
+  function launchFrom(section, app, run) {
+    if (!section) {
+      if (run) run()
+      else root.launchApp(app)
+      return
+    }
+    var target = DockSectionActions.launchTarget(section)
+    if (target !== null) root.launchAfterSwitch(target, [{ app: app, run: run }])
+    else root.launchFromSection(app, run)
+  }
+
+  // Left click on an Item (`section` is null in classic mode).
+  function itemClick(item, section) {
+    var action = DockSectionActions.itemClick(item, section, !!root.taskbar.showPreviews)
+    if (action.type === "focus") root.focusWindow(action.address)
+    else if (action.type === "launch") root.launchFrom(section, item.app)
+  }
+
+  // Left click on a Section's label.
+  function sectionLabelClick(section, items) {
+    var action = DockSectionActions.labelClick(section, items)
+    if (action.type !== "workspace") return
+    if (action.launch.length > 0) {
+      root.launchAfterSwitch(action.target, action.launch.map(function (item) { return { app: item.app } }))
+    } else {
+      root.switchWorkspace(action.target)
+    }
+  }
+
+  // The Item menu's pin rows in Sections mode, as menu rows of `group`.
+  function sectionPinRows(item, section, merged, group) {
+    var rows = DockSectionActions.pinRows(item, section, dockSettings.allPins, merged)
+    return rows.map(function (row) {
+      return { label: row.label, glyph: row.glyph, enabled: true, group: group,
+        trigger: function () { dockSettings.apply(row.intent) } }
+    })
+  }
+
   // A Window-state row of the context menu (DockModel.windowActions has the
   // ids and labels, DockHyprland.windowAction the dispatch).
   // The monitors as plain data, for the "Move to monitor" map.
@@ -560,13 +633,6 @@ Item {
     return (item.app && item.app.name) || item.appId
   }
 
-  // The Item's own App id for Pin/Unpin (docs/SPEC.md "Input"): a Pin's
-  // own id directly, or a Window Item's resolved App id — DockModel.menuFor
-  // already reports canPin false whenever a Window Item has none.
-  function menuAppId(item) {
-    return item.kind === "pin" ? item.appId : (item.app ? item.app.id : null)
-  }
-
   // Peek (previewPeek): hovering a preview thumbnail focuses its Window to
   // show it, and leaving puts things back. The first peek saves the
   // focused Window and each monitor's workspace in a state file; peekRestore
@@ -604,16 +670,6 @@ Item {
 
   function peekCommit() {
     root.peekRun(DockHyprland.peekCommit())
-  }
-
-  // Previews off: a click on a Group Item focuses the Window after the
-  // Active one, wrapping round.
-  function focusNextInGroup(item) {
-    var windows = item.windows || []
-    var at = -1
-    for (let i = 0; i < windows.length; i++) if (windows[i].active) at = i
-    var next = windows[(at + 1) % windows.length]
-    if (next) root.focusWindow(next.id)
   }
 
   function windowTooltipText(item) {
@@ -2216,18 +2272,30 @@ Item {
         }
         // A popup window is as big as its menu plus the shadow's room all round.
         function ofPopup(w) {
-          return w.visible ? rect(w.relativeX + root.menuShadow, w.relativeY + root.menuShadow,
+          return w.visible ? rect(w.anchor.rect.x + root.menuShadow, w.anchor.rect.y + root.menuShadow,
             w.implicitWidth - root.menuShadow * 2, w.implicitHeight - root.menuShadow * 2) : null
         }
         var items = []
         for (let i = 0; i < repeater.count; i++) {
           let it = repeater.itemAt(i)
-          if (!it || !it.modelData) continue
+          if (!it) continue
+          let row = rowFeed.info[it.key]
+          if (!row) continue
           let r = ofItem(it)
           r.key = it.key
-          r.kind = it.modelData.kind
-          r.appId = root.menuAppId(it.modelData) || ""
-          r.count = it.modelData.count || 1
+          if (row.item) {
+            if (!it.modelData || !it.modelData.kind) continue
+            r.kind = it.modelData.kind
+            r.appId = DockModel.appIdOf(it.modelData) || ""
+            r.count = it.modelData.count || 1
+          } else {
+            // A Section's label or split (Sections mode).
+            r.kind = row.kind
+            r.appId = ""
+            r.count = 0
+            r.section = row.section ? row.section.key : ""
+            r.label = row.section ? row.section.label : ""
+          }
           items.push(r)
         }
         return {
@@ -2237,11 +2305,11 @@ Item {
             item: ofPopup(contextMenu),
             bar: ofPopup(barMenu),
             // Anchored to the Bar menu, so its place is relative to that window.
-            // (On the right Dock it opens on the menu's left: relativeX is where its
+            // (On the right Dock it opens on the menu's left: anchor.rect.x is where its
             // anchor sits, and the window extends leftward from there.)
-            barSub: barSubMenu.visible ? rect(barMenu.relativeX + barSubMenu.relativeX + root.menuShadow
+            barSub: barSubMenu.visible ? rect(barMenu.anchor.rect.x + barSubMenu.anchor.rect.x + root.menuShadow
               - (barSubMenu.opening.opensLeft ? barSubMenu.implicitWidth : 0),
-              barMenu.relativeY + barSubMenu.relativeY + root.menuShadow,
+              barMenu.anchor.rect.y + barSubMenu.anchor.rect.y + root.menuShadow,
               barSubMenu.implicitWidth - root.menuShadow * 2, barSubMenu.implicitHeight - root.menuShadow * 2) : null,
             preview: ofPopup(previewPopup),
             start: startMenu.visible ? rect(startMenu.x, startMenu.y, startMenu.width, startMenu.height) : null,
@@ -2460,6 +2528,21 @@ Item {
         }
       }
 
+      // The rows this Dock draws (DockRows.qml): today's Items, or with
+      // `workspaceSections` its monitor's Sections.
+      DockRows {
+        id: rowFeed
+        screen: panel.modelData
+        sectionsMode: root.taskbar.workspaceSections
+        items: dockState.items
+        windows: dockState.windows
+        pins: dockSettings.pins
+        workspacePins: dockSettings.workspacePins
+        grouped: !!root.taskbar.groupWindows
+        resolveApp: root.resolveApp
+        resolveAppById: root.resolveAppById
+      }
+
       // A row of Items, or a column of them on a side Dock. A Grid so one
       // item does both (a single column, or a single row).
       Grid {
@@ -2510,9 +2593,9 @@ Item {
         readonly property int itemLength: dockRow.vertical ? dockRow.slot.height : dockRow.itemWidth
         // The rows of the Dock and where each starts along the bar from the
         // row's own start (DockGeometry.slotOffsets): drag, fit and the settle
-        // position work from these, never from `index * step`. Every row is an
-        // Item for now.
-        readonly property var slotRows: DockGeometry.itemRows(repeater.count)
+        // position work from these, never from `index * step`. The rows are this
+        // Dock's own: Items, and with Sections their labels and splits.
+        readonly property var slotRows: rowFeed.slotRows
         readonly property var offsets: DockGeometry.slotOffsets(dockRow.slotRows, dockRow.iconSize,
           DockGeometry.slotExtra(panel.edge, dockRow.pad), dockRow.spacing, dockRow.vertical)
 
@@ -2590,7 +2673,7 @@ Item {
           // to it; a drag-out has no slot to settle into.
           if (decision.action === "unpin") {
             dragGhost.visible = false
-            root.unpinFromDrag(root.menuAppId(item))
+            root.unpinFromDrag(DockModel.appIdOf(item))
           } else {
             let slot = decision.action === "reorder" ? decision.index : from
             let start = DockInteraction.landingStart(dockRow.offsets, from, slot)
@@ -2612,307 +2695,353 @@ Item {
 
         Repeater {
           id: repeater
-          model: dockItemKeys
+          model: rowFeed.model
 
-          delegate: Item {
-            id: dockItem
-            required property string key
-            required property int index
-            // The Item itself, looked up by key; it keeps the last one found
-            // for the moment between an Item going and its delegate going.
-            readonly property var live: dockState.itemByKey[dockItem.key]
-            property var modelData: ({})
-            onLiveChanged: if (dockItem.live) dockItem.modelData = dockItem.live
-            Component.onCompleted: if (dockItem.live) dockItem.modelData = dockItem.live
+          delegate: DelegateChooser {
+            role: "kind"
 
-            readonly property bool active: dockItem.modelData.active
-            readonly property bool attention: dockItem.modelData.attention
-            readonly property bool isPin: dockItem.modelData.kind === "pin"
-            // Guards onClicked below: MouseArea still emits clicked() on
-            // release after a drag.target drag, so without this a drop
-            // would also focus/launch the Item it was just dropped near.
-            property bool wasDragged: false
-
-            opacity: dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1
-
-            // Items the dragged one has passed step aside by one slot, and a
-            // pressed Item shrinks a little before it is lifted.
-            property real dragShift: dockRow.dragKey !== ""
-              ? DockInteraction.slotShift(dockRow.drag, dockItem.index, dockRow.offsets, dockRow.spacing) : 0
-            Behavior on dragShift {
-              enabled: !dockRow.dropping
-              NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-            }
-            transform: Translate {
-              x: dockRow.vertical ? 0 : dockItem.dragShift
-              y: dockRow.vertical ? dockItem.dragShift : 0
-            }
-            scale: (mouseArea.pressedButtons & Qt.LeftButton) && dockRow.dragKey === "" ? 0.88 : 1
-            Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-            width: dockRow.itemWidth
-            height: dockRow.slot.height
-
-            // The Active Window's highlight and the Attention tint (SPEC.md
-            // "Indicators"): CONTEXT.md says the Window Item itself is
-            // highlighted/tinted, so these cover the whole Item — icon and
-            // running dot both — not just the icon square. Drawn behind the
-            // icon so both can show at once without fighting the icon/Letter
-            // Tile for the same Rectangle.
-            Rectangle {
-              visible: dockItem.active
-              anchors.fill: parent
-              radius: Style.cornerRadius
-              color: Style.selectedFill
-              border.width: Style.selectedBorderWidth
-              border.color: Style.selectedBorderColor
-            }
-
-            Rectangle {
-              visible: dockItem.attention
-              anchors.fill: parent
-              radius: Style.cornerRadius
-              color: Util.alpha(Color.urgent, 0.35)
-            }
-
-            // A Group Item (groupWindows, docs/SPEC.md "Grouping") shows the
-            // edges of the Windows stacked behind its icon, as Windows does.
-            Repeater {
-              model: Math.min(dockItem.modelData.count || 1, 3) - 1
-
-              Item {
-                id: copy
+            DelegateChoice {
+              roleValue: "label"
+              delegate: SectionLabel {
+                id: sectionLabel
+                required property string key
                 required property int index
-                readonly property real shrink: 1 - (index + 1) * 0.12
-                z: -1 - index
-                width: icon.width * shrink
-                height: icon.height * shrink
-                x: icon.x + icon.width - width + (index + 1) * Style.space(4)
-                y: icon.y + (icon.height - height) / 2
-                opacity: 0.85 - index * 0.25
+                readonly property var section: (rowFeed.info[sectionLabel.key] || { section: null }).section
+                readonly property var along: dockRow.offsets[sectionLabel.index] ? dockRow.offsets[sectionLabel.index].length : 0
+                vertical: dockRow.vertical
+                length: sectionLabel.along
+                lead: DockGeometry.labelLead(dockRow.slotRows[sectionLabel.index] || {}, dockRow.iconSize)
+                thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
+                iconSize: dockRow.iconSize
+                cornerRadius: Style.cornerRadius
+                fontFamily: Style.font.family
+                text: sectionLabel.section ? sectionLabel.section.label : ""
+                active: !!sectionLabel.section && sectionLabel.section.active
+                running: !!sectionLabel.section && sectionLabel.section.running
+                foreground: root.colForeground
+                accent: root.colAccent
+                // The row can go between the press and the release, taking its Section with it.
+                onClicked: if (sectionLabel.section) root.sectionLabelClick(sectionLabel.section, rowFeed.itemsOf(sectionLabel.section.key))
+              }
+            }
 
-                Image {
-                  visible: source.toString() !== ""
-                  anchors.fill: parent
-                  fillMode: Image.PreserveAspectFit
-                  asynchronous: true
-                  sourceSize.width: width * Screen.devicePixelRatio
-                  sourceSize.height: height * Screen.devicePixelRatio
-                  source: dockItem.modelData.app ? root.iconSource(dockItem.modelData.app.icon) : ""
+            DelegateChoice {
+              roleValue: "split"
+              delegate: SectionSplit {
+                id: sectionSplit
+                required property string key
+                required property int index
+                vertical: dockRow.vertical
+                length: dockRow.offsets[sectionSplit.index] ? dockRow.offsets[sectionSplit.index].length : 0
+                thickness: dockRow.vertical ? dockRow.itemWidth : dockRow.slot.height
+                iconSize: dockRow.iconSize
+                color: root.colMuted
+              }
+            }
+
+            DelegateChoice {
+              roleValue: "item"
+              delegate: Item {
+                id: dockItem
+                required property string key
+                required property int index
+                // The Item itself, looked up by key in this Dock's rows; it keeps the last one found
+                // for the moment between an Item going and its delegate going. `section` is the
+                // Section it stands in (null in classic mode).
+                readonly property var liveRow: rowFeed.info[dockItem.key]
+                readonly property var live: dockItem.liveRow ? dockItem.liveRow.item : null
+                property var modelData: ({})
+                property var section: null
+                onLiveChanged: if (dockItem.live) dockItem.modelData = dockItem.live
+                onLiveRowChanged: if (dockItem.liveRow) dockItem.section = dockItem.liveRow.section
+                Component.onCompleted: {
+                  if (dockItem.live) dockItem.modelData = dockItem.live
+                  if (dockItem.liveRow) dockItem.section = dockItem.liveRow.section
                 }
 
-                // A Letter Tile Window has no icon to copy.
+                readonly property bool active: dockItem.modelData.active
+                readonly property bool attention: dockItem.modelData.attention
+                readonly property bool isPin: dockItem.modelData.kind === "pin"
+                // Guards onClicked below: MouseArea still emits clicked() on
+                // release after a drag.target drag, so without this a drop
+                // would also focus/launch the Item it was just dropped near.
+                property bool wasDragged: false
+
+                opacity: dockRow.dragKey === dockItem.key || dockRow.settlingKey === dockItem.key ? 0 : 1
+
+                // Items the dragged one has passed step aside by one slot, and a
+                // pressed Item shrinks a little before it is lifted.
+                property real dragShift: dockRow.dragKey !== ""
+                  ? DockInteraction.slotShift(dockRow.drag, dockItem.index, dockRow.offsets, dockRow.spacing) : 0
+                Behavior on dragShift {
+                  enabled: !dockRow.dropping
+                  NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                }
+                transform: Translate {
+                  x: dockRow.vertical ? 0 : dockItem.dragShift
+                  y: dockRow.vertical ? dockItem.dragShift : 0
+                }
+                scale: (mouseArea.pressedButtons & Qt.LeftButton) && dockRow.dragKey === "" ? 0.88 : 1
+                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                width: dockRow.itemWidth
+                height: dockRow.slot.height
+
+                // The Active Window's highlight and the Attention tint (SPEC.md
+                // "Indicators"): CONTEXT.md says the Window Item itself is
+                // highlighted/tinted, so these cover the whole Item — icon and
+                // running dot both — not just the icon square. Drawn behind the
+                // icon so both can show at once without fighting the icon/Letter
+                // Tile for the same Rectangle.
                 Rectangle {
-                  visible: dockItem.modelData.app === null
-                    || root.iconSource(dockItem.modelData.app.icon) === ""
+                  visible: dockItem.active
                   anchors.fill: parent
                   radius: Style.cornerRadius
-                  color: root.colMuted
+                  color: Style.selectedFill
+                  border.width: Style.selectedBorderWidth
+                  border.color: Style.selectedBorderColor
                 }
-              }
-            }
-
-            Item {
-              id: icon
-              anchors.top: parent.top
-              // The icon's place in its Item leaves room for the dots beside it.
-              anchors.topMargin: dockRow.slot.iconTopMargin
-              anchors.horizontalCenter: parent.horizontalCenter
-              anchors.horizontalCenterOffset: dockRow.slot.iconOffset
-              width: dockRow.iconSize
-              height: dockRow.iconSize
-
-              Image {
-                visible: source.toString() !== ""
-                anchors.fill: parent
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                sourceSize.width: width * Screen.devicePixelRatio
-                sourceSize.height: height * Screen.devicePixelRatio
-                source: dockItem.modelData.app ? root.iconSource(dockItem.modelData.app.icon) : ""
-              }
-
-              // The Letter Tile: no App, or an App whose icon file is not
-              // found (yet).
-              Rectangle {
-                visible: dockItem.modelData.app === null
-                  || (root.iconSource(dockItem.modelData.app.icon) === "" && !root.icons.pending(dockItem.modelData.app.icon))
-                anchors.fill: parent
-                radius: Style.cornerRadius
-                color: root.colMuted
-
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.centerIn: parent
-                  text: dockItem.modelData.letter || root.appLetter(dockItem.modelData.app)
-                  color: root.colForeground
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.icon
-                }
-              }
-
-              // Workspace badge (docs/SPEC.md "Indicators"): the model
-              // has already turned a special workspace's "special:" IPC
-              // name into its own name.
-              Rectangle {
-                visible: root.taskbar.showWorkspaceBadge && (dockItem.modelData.badge || "").length > 0
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                radius: height / 2
-                color: root.colBackground
-                border.width: Style.normalBorderWidth
-                border.color: root.colMuted
-                width: Math.max(height, badgeText.implicitWidth + Style.spacing.xs * 2)
-                height: Style.font.caption + Style.spacing.xxs * 2
-
-                Text {
-                  textFormat: Text.PlainText
-                  id: badgeText
-                  anchors.centerIn: parent
-                  text: dockItem.modelData.badge || ""
-                  color: root.colForeground
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.caption
-                }
-              }
-
-              MouseArea {
-                id: mouseArea
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                // Only a left-button press drags (docs/SPEC.md "Input"
-                // reserves right/middle for the menu and launching); drag
-                // moves dragGhost, a sibling of dockRow, not this Item
-                // itself — dockRow is a positioner and would fight any
-                // attempt to move dockItem directly.
-                drag.target: dragProbe
-
-                onContainsMouseChanged: {
-                  if (mouseArea.containsMouse) previewState.hoverStart(dockItem)
-                  else previewState.hoverEnd()
-                }
-
-                onPressed: function (mouse) {
-                  dockItem.wasDragged = false
-                  if (mouse.button !== Qt.LeftButton) {
-                    mouseArea.drag.target = null
-                    return
-                  }
-                  mouseArea.drag.target = dragProbe
-                  dragGhost.item = dockItem.modelData
-                  var origin = dockItem.mapToItem(dockRow.parent, 0, 0)
-                  dragProbe.x = origin.x
-                  dragProbe.y = origin.y
-                  dockRow.dragHomeX = origin.x
-                  dockRow.dragHomeY = origin.y
-                  settle.stop()
-                  dockRow.settlingKey = ""
-                  dragProbe.width = dockItem.width
-                  dragProbe.height = dockItem.height
-                  dragGhost.x = origin.x
-                  dragGhost.y = origin.y
-                  dragGhost.width = dockItem.width
-                  dragGhost.height = dockItem.height
-                  dragGhost.scale = 0.88
-                }
-
-                drag.onActiveChanged: {
-                  if (mouseArea.drag.active) {
-                    dockItem.wasDragged = true
-                    root.dragInProgress = true
-                    revealState.set("drag", true)
-                    dockRow.drag = DockInteraction.dragStart(dockItem.modelData.key, dockRow.indexOfKey(dockState.items, dockItem.modelData.key))
-                    dragGhost.visible = true
-                    dragGhost.scale = 1.15
-                  } else if (dockRow.dragKey === dockItem.modelData.key) {
-                    dockRow.finishDrag(dockItem.modelData)
-                  }
-                }
-
-                onClicked: function (mouse) {
-                  if (dockItem.wasDragged) return
-                  if (mouse.button === Qt.RightButton) {
-                    // Drop any hover preview first, so the menu never shows over it.
-                    previewState.dismiss()
-                    contextMenu.previewCell = null
-                    contextMenu.previewWindowId = ""
-                    contextMenu.anchorItem = dockItem
-                    contextMenu.menuItem = dockItem.modelData
-                    contextMenu.visible = true
-                    return
-                  }
-                  // Middle click on any Item with a resolvable App launches
-                  // a new instance (docs/SPEC.md "Input"); launchApp is
-                  // already a no-op when there's no App to launch.
-                  if (mouse.button === Qt.MiddleButton) {
-                    root.launchApp(dockItem.modelData.app)
-                    return
-                  }
-                  if (dockItem.isPin) {
-                    root.launchApp(dockItem.modelData.app)
-                    return
-                  }
-                  // A Group Item with a preview to pick from does nothing on
-                  // click, as on Windows (docs/SPEC.md "Grouping"); without
-                  // previews the click steps through the group's Windows.
-                  if (dockItem.modelData.count > 1) {
-                    if (!root.taskbar.showPreviews) root.focusNextInGroup(dockItem.modelData)
-                    return
-                  }
-                  if (dockItem.active) return
-                  root.focusWindow(dockItem.modelData.window.id)
-                }
-              }
-
-              // Bound to revealState.revealed, not just hover, so the
-              // tooltip disappears the moment the Dock hides instead of
-              // lingering until the pointer physically leaves the Item; it
-              // has no hover handling of its own, so it never feeds
-              // revealState and can't keep the Dock revealed on its own.
-              PanelToolTip {
-                visible: mouseArea.containsMouse && panel.shown && !previewState.enabledFor(dockItem.modelData)
-                  && !root.pinHasNoTooltip(dockItem.modelData)
-                text: dockItem.isPin
-                  ? root.pinTooltipText(dockItem.modelData)
-                  : root.windowTooltipText(dockItem.modelData)
-              }
-            }
-
-            // The running dot (SPEC.md "Indicators"): every Window Item
-            // shows one; a Pin with no Windows (CONTEXT.md "Pin") is the
-            // only Item without it.
-            // A Group Item shows up to three dots, one per Window; the
-            // Active Window's is the wide accent pill.
-            // Where they stand depends on the Dock's edge: under the icons on
-            // the bottom Dock, above them on the top one, and in a column
-            // beside them on the left and right.
-            Grid {
-              id: runningDot
-              visible: !dockItem.isPin
-              columns: dockRow.vertical ? 1 : 3
-              readonly property var place: DockGeometry.dots(root.taskbar.position, dockItem.width,
-                { y: icon.y, height: icon.height }, { width: runningDot.width, height: runningDot.height }, Style.spacing.xxs)
-              x: runningDot.place.x
-              y: runningDot.place.y
-              spacing: 3
-
-              Repeater {
-                model: Math.min(dockItem.modelData.count || 1, 3)
 
                 Rectangle {
-                  required property int index
-                  readonly property bool lead: index === 0
-                  readonly property real length: lead && dockItem.active ? 16 : 6
-                  width: dockRow.vertical ? 3 : length
-                  height: dockRow.vertical ? length : 3
-                  radius: 1.5
-                  color: lead && dockItem.active ? root.colAccent : root.colForeground
+                  visible: dockItem.attention
+                  anchors.fill: parent
+                  radius: Style.cornerRadius
+                  color: Util.alpha(Color.urgent, 0.35)
+                }
 
-                  Behavior on width {
-                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                // A Group Item (groupWindows, docs/SPEC.md "Grouping") shows the
+                // edges of the Windows stacked behind its icon, as Windows does.
+                Repeater {
+                  // A shelf Pin's Windows are only counted by its dots.
+                  model: dockItem.isPin ? 0 : Math.min(dockItem.modelData.count || 1, 3) - 1
+
+                  Item {
+                    id: copy
+                    required property int index
+                    readonly property real shrink: 1 - (index + 1) * 0.12
+                    z: -1 - index
+                    width: icon.width * shrink
+                    height: icon.height * shrink
+                    x: icon.x + icon.width - width + (index + 1) * Style.space(4)
+                    y: icon.y + (icon.height - height) / 2
+                    opacity: 0.85 - index * 0.25
+
+                    Image {
+                      visible: source.toString() !== ""
+                      anchors.fill: parent
+                      fillMode: Image.PreserveAspectFit
+                      asynchronous: true
+                      sourceSize.width: width * Screen.devicePixelRatio
+                      sourceSize.height: height * Screen.devicePixelRatio
+                      source: dockItem.modelData.app ? root.iconSource(dockItem.modelData.app.icon) : ""
+                    }
+
+                    // A Letter Tile Window has no icon to copy.
+                    Rectangle {
+                      visible: dockItem.modelData.app === null
+                        || root.iconSource(dockItem.modelData.app.icon) === ""
+                      anchors.fill: parent
+                      radius: Style.cornerRadius
+                      color: root.colMuted
+                    }
                   }
-                  Behavior on height {
-                    NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                }
+
+                Item {
+                  id: icon
+                  anchors.top: parent.top
+                  // The icon's place in its Item leaves room for the dots beside it.
+                  anchors.topMargin: dockRow.slot.iconTopMargin
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  anchors.horizontalCenterOffset: dockRow.slot.iconOffset
+                  width: dockRow.iconSize
+                  height: dockRow.iconSize
+
+                  Image {
+                    visible: source.toString() !== ""
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    sourceSize.width: width * Screen.devicePixelRatio
+                    sourceSize.height: height * Screen.devicePixelRatio
+                    source: dockItem.modelData.app ? root.iconSource(dockItem.modelData.app.icon) : ""
+                  }
+
+                  // The Letter Tile: no App, or an App whose icon file is not
+                  // found (yet).
+                  Rectangle {
+                    visible: dockItem.modelData.app === null
+                      || (root.iconSource(dockItem.modelData.app.icon) === "" && !root.icons.pending(dockItem.modelData.app.icon))
+                    anchors.fill: parent
+                    radius: Style.cornerRadius
+                    color: root.colMuted
+
+                    Text {
+                      textFormat: Text.PlainText
+                      anchors.centerIn: parent
+                      text: dockItem.modelData.letter || root.appLetter(dockItem.modelData.app)
+                      color: root.colForeground
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.icon
+                    }
+                  }
+
+                  // Workspace badge (docs/SPEC.md "Indicators"): the model
+                  // has already turned a special workspace's "special:" IPC
+                  // name into its own name.
+                  Rectangle {
+                    visible: root.taskbar.showWorkspaceBadge && !rowFeed.sectionsMode && (dockItem.modelData.badge || "").length > 0
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    radius: height / 2
+                    color: root.colBackground
+                    border.width: Style.normalBorderWidth
+                    border.color: root.colMuted
+                    width: Math.max(height, badgeText.implicitWidth + Style.spacing.xs * 2)
+                    height: Style.font.caption + Style.spacing.xxs * 2
+
+                    Text {
+                      textFormat: Text.PlainText
+                      id: badgeText
+                      anchors.centerIn: parent
+                      text: dockItem.modelData.badge || ""
+                      color: root.colForeground
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                    }
+                  }
+
+                  MouseArea {
+                    id: mouseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                    // Only a left-button press drags (docs/SPEC.md "Input"
+                    // reserves right/middle for the menu and launching); drag
+                    // moves dragGhost, a sibling of dockRow, not this Item
+                    // itself — dockRow is a positioner and would fight any
+                    // attempt to move dockItem directly.
+                    drag.target: dragProbe
+
+                    onContainsMouseChanged: {
+                      if (mouseArea.containsMouse) previewState.hoverStart(dockItem)
+                      else previewState.hoverEnd()
+                    }
+
+                    onPressed: function (mouse) {
+                      dockItem.wasDragged = false
+                      // Drag is off in Sections mode (an Item's place there is its workspace's).
+                      if (mouse.button !== Qt.LeftButton || rowFeed.sectionsMode) {
+                        mouseArea.drag.target = null
+                        return
+                      }
+                      mouseArea.drag.target = dragProbe
+                      dragGhost.item = dockItem.modelData
+                      var origin = dockItem.mapToItem(dockRow.parent, 0, 0)
+                      dragProbe.x = origin.x
+                      dragProbe.y = origin.y
+                      dockRow.dragHomeX = origin.x
+                      dockRow.dragHomeY = origin.y
+                      settle.stop()
+                      dockRow.settlingKey = ""
+                      dragProbe.width = dockItem.width
+                      dragProbe.height = dockItem.height
+                      dragGhost.x = origin.x
+                      dragGhost.y = origin.y
+                      dragGhost.width = dockItem.width
+                      dragGhost.height = dockItem.height
+                      dragGhost.scale = 0.88
+                    }
+
+                    drag.onActiveChanged: {
+                      if (mouseArea.drag.active) {
+                        dockItem.wasDragged = true
+                        root.dragInProgress = true
+                        revealState.set("drag", true)
+                        dockRow.drag = DockInteraction.dragStart(dockItem.modelData.key, dockRow.indexOfKey(dockState.items, dockItem.modelData.key))
+                        dragGhost.visible = true
+                        dragGhost.scale = 1.15
+                      } else if (dockRow.dragKey === dockItem.modelData.key) {
+                        dockRow.finishDrag(dockItem.modelData)
+                      }
+                    }
+
+                    onClicked: function (mouse) {
+                      if (dockItem.wasDragged) return
+                      if (mouse.button === Qt.RightButton) {
+                        // Drop any hover preview first, so the menu never shows over it.
+                        previewState.dismiss()
+                        contextMenu.previewCell = null
+                        contextMenu.previewWindowId = ""
+                        contextMenu.anchorItem = dockItem
+                        contextMenu.menuItem = dockItem.modelData
+                        contextMenu.menuSection = dockItem.section
+                        contextMenu.menuMerged = rowFeed.merged
+                        contextMenu.visible = true
+                        return
+                      }
+                      // Middle click on any Item with a resolvable App launches
+                      // a new instance (docs/SPEC.md "Input"); launchApp is
+                      // already a no-op when there's no App to launch.
+                      if (mouse.button === Qt.MiddleButton) {
+                        root.launchFrom(dockItem.section, dockItem.modelData.app)
+                        return
+                      }
+                      root.itemClick(dockItem.modelData, dockItem.section)
+                    }
+                  }
+
+                  // Bound to revealState.revealed, not just hover, so the
+                  // tooltip disappears the moment the Dock hides instead of
+                  // lingering until the pointer physically leaves the Item; it
+                  // has no hover handling of its own, so it never feeds
+                  // revealState and can't keep the Dock revealed on its own.
+                  PanelToolTip {
+                    visible: mouseArea.containsMouse && panel.shown && !previewState.enabledFor(dockItem.modelData)
+                      && !root.pinHasNoTooltip(dockItem.modelData)
+                    text: dockItem.isPin
+                      ? root.pinTooltipText(dockItem.modelData)
+                      : root.windowTooltipText(dockItem.modelData)
+                  }
+                }
+
+                // The running dot (SPEC.md "Indicators"): every Window Item
+                // shows one; a Pin with no Windows (CONTEXT.md "Pin") is the
+                // only Item without it.
+                // A Group Item shows up to three dots, one per Window; the
+                // Active Window's is the wide accent pill.
+                // Where they stand depends on the Dock's edge: under the icons on
+                // the bottom Dock, above them on the top one, and in a column
+                // beside them on the left and right.
+                Grid {
+                  id: runningDot
+                  // A shelf Pin shows one dot for each of its Windows on the workspace this monitor shows.
+                  visible: !dockItem.isPin || (dockItem.modelData.count || 0) > 0
+                  columns: dockRow.vertical ? 1 : 3
+                  readonly property var place: DockGeometry.dots(root.taskbar.position, dockItem.width,
+                    { y: icon.y, height: icon.height }, { width: runningDot.width, height: runningDot.height }, Style.spacing.xxs)
+                  x: runningDot.place.x
+                  y: runningDot.place.y
+                  spacing: 3
+
+                  Repeater {
+                    model: Math.min(dockItem.modelData.count || 1, 3)
+
+                    Rectangle {
+                      required property int index
+                      readonly property bool lead: index === 0
+                      readonly property real length: lead && dockItem.active ? 16 : 6
+                      width: dockRow.vertical ? 3 : length
+                      height: dockRow.vertical ? length : 3
+                      radius: 1.5
+                      color: lead && dockItem.active ? root.colAccent : root.colForeground
+
+                      Behavior on width {
+                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                      }
+                      Behavior on height {
+                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                      }
+                    }
                   }
                 }
               }
@@ -3132,7 +3261,7 @@ Item {
       PopupWindow {
         id: previewPopup
 
-        readonly property var liveItem: DockPreview.liveItem(previewState.shownSnapshot, dockState.items)
+        readonly property var liveItem: DockPreview.liveItem(previewState.shownSnapshot, rowFeed.itemList)
         readonly property var liveWindows: liveItem ? (liveItem.windows || [liveItem.window]) : []
         // The thumbnail cells are keyed by Window id and only rebuilt when
         // the set of Windows changes. A peek moves focus, which rebuilds
@@ -3176,6 +3305,7 @@ Item {
           contextMenu.previewWindowId = cell.modelData
           contextMenu.anchorItem = null
           contextMenu.menuItem = null
+          contextMenu.menuSection = null
           contextMenu.visible = true
         }
 
@@ -3199,7 +3329,8 @@ Item {
           previewSlideAnim.stop()
           if (visible && root.taskbar.previewSlide) previewSlideAnim.start()
           else slide = 1
-          if (!previewPopup.visible) previewState.send({ type: "previewClosed" })
+          // A turn later: this runs inside the binding that hid the popup, and sending the event there re-enters it.
+          if (!previewPopup.visible) Qt.callLater(function () { previewState.send({ type: "previewClosed" }) })
         }
         onImplicitWidthChanged: if (visible) previewPopup.anchor.updateAnchor()
 
@@ -3833,6 +3964,9 @@ Item {
 
         property var anchorItem: null
         property var menuItem: null
+        // The Section the Item stands in and Omarchy's guest map, in Sections mode (the pin rows).
+        property var menuSection: null
+        property var menuMerged: ({})
         // Set when opened from a Preview thumbnail (docs/SPEC.md "Input"):
         // the menu is then for that one Window and sits above the thumbnail.
         // It is anchored to the panel, not the Preview popup, using the
@@ -3895,7 +4029,9 @@ Item {
           var item = contextMenu.menuItem
           if (!item) return []
           var menu = DockModel.menuFor(item)
-          var appId = root.menuAppId(item)
+          var appId = DockModel.appIdOf(item)
+          // Read now: the menu clears it on closing, which a row's trigger may follow.
+          var section = contextMenu.menuSection
           // A Pin with no Windows, as in Windows 11: the App's own actions,
           // then a row with its icon and name that starts it, then
           // "Unpin from taskbar".
@@ -3907,7 +4043,7 @@ Item {
                 label: pinActions[a].name,
                 enabled: true,
                 group: 0,
-                trigger: (function (action) { return function () { action.execute() } })(pinActions[a]),
+                trigger: (function (action) { return function () { root.launchFrom(section, item.app, function () { action.execute() }) } })(pinActions[a]),
               })
             }
             if (item.app) {
@@ -3916,8 +4052,12 @@ Item {
                 icon: item.app.icon,
                 enabled: true,
                 group: 1,
-                trigger: function () { root.launchApp(item.app) },
+                trigger: function () { root.launchFrom(section, item.app) },
               })
+            }
+            if (section) {
+              pinRows = pinRows.concat(root.sectionPinRows(item, section, contextMenu.menuMerged, 1))
+              return pinRows
             }
             pinRows.push({
               label: "Unpin from taskbar",
@@ -3935,7 +4075,7 @@ Item {
               label: appActions[i].name,
               enabled: true,
               group: 0,
-              trigger: (function (action) { return function () { action.execute() } })(appActions[i]),
+              trigger: (function (action) { return function () { root.launchFrom(section, item.app, function () { action.execute() }) } })(appActions[i]),
             })
           }
           if (item.kind === "window" && !(item.count > 1)) {
@@ -3959,15 +4099,19 @@ Item {
               icon: item.app.icon,
               enabled: menu.canLaunch,
               group: 2,
-              trigger: function () { root.launchApp(item.app) },
+              trigger: function () { root.launchFrom(section, item.app) },
             })
-            list.push({
-              label: menu.pinned ? "Unpin from taskbar" : "Pin to taskbar",
-              glyph: menu.pinned ? "\u{f0404}" : "\u{f0403}",
-              enabled: menu.canPin,
-              group: 2,
-              trigger: function () { root.togglePin(appId, menu.pinned) },
-            })
+            if (section) {
+              list = list.concat(root.sectionPinRows(item, section, contextMenu.menuMerged, 2))
+            } else {
+              list.push({
+                label: menu.pinned ? "Unpin from taskbar" : "Pin to taskbar",
+                glyph: menu.pinned ? "\u{f0404}" : "\u{f0403}",
+                enabled: menu.canPin,
+                group: 2,
+                trigger: function () { root.togglePin(appId, menu.pinned) },
+              })
+            }
           }
           // A Group Item's menu acts on the whole group: the window-state
           // rows are left out and Close closes every Window in it.
