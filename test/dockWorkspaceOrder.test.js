@@ -6,6 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const W = require("../DockWorkspaceOrder.js");
+const L = require("../DockLayoutFiles.js");
+const Flow = require("../DockReorderFlow.js");
 
 const FLOATING = (id) => `o.workspace_mode({ workspace = "${id}", mode = "floating" })\n`;
 const DWINDLE = (id) => `o.workspace_mode({ workspace = "${id}", mode = "dwindle" })\n`;
@@ -173,22 +175,29 @@ test("the chunk goes to hyprctl as one argument, not into the script text", () =
   assert.match(argv[2], /hyprctl repl "\$1"/);
 });
 
-test("layout files follow their workspace: rewritten to the new id, deleted when the source had none", () => {
+test("layout files follow their workspace: rewritten to the new id, deleted when the source had none, each with what it must replace", () => {
   const files = { 154: FLOATING(154), 152: DWINDLE(152), default: 'o.workspace_mode({ default = "dwindle" })\n' };
   assert.deepEqual(W.layoutMoves([154, 153, 152, 151], files), [
     // 154 -> 151, 153 -> 154 (none: 154's file goes), 152 -> 153, 151 -> 152 (none: 152's file goes)
-    { id: 151, content: FLOATING(151) },
-    { id: 152, content: null },
-    { id: 153, content: DWINDLE(153) },
-    { id: 154, content: null },
+    { id: 151, content: FLOATING(151), expected: null },
+    { id: 152, content: null, expected: DWINDLE(152) },
+    { id: 153, content: DWINDLE(153), expected: null },
+    { id: 154, content: null, expected: FLOATING(154) },
   ]);
-  assert.deepEqual(W.layoutMoves([154, 153], {}), [], "no files, nothing to do");
-  assert.deepEqual(W.layoutMoves([154, 153], { 150: DWINDLE(150) }), [], "a file off the path is left alone");
-  assert.deepEqual(W.layoutMoves([2, 1], { 1: DWINDLE(1) }), [{ id: 1, content: null }, { id: 2, content: DWINDLE(2) }]);
+  const none = [{ id: 153, content: null, expected: null }, { id: 154, content: null, expected: null }];
+  assert.deepEqual(W.layoutMoves([154, 153], {}), none, "no files: each id must still have none");
+  assert.deepEqual(W.layoutMoves([154, 153], { 150: DWINDLE(150) }), none, "a file off the path is left alone");
+  assert.deepEqual(W.layoutMoves([2, 1], { 1: DWINDLE(1) }), [{ id: 1, content: null, expected: DWINDLE(1) }, { id: 2, content: DWINDLE(2), expected: null }]);
   assert.deepEqual(W.layoutMoves([1], { 1: DWINDLE(1) }), []);
+  assert.deepEqual(W.layoutMoves([2, 1], { 1: "", 2: "" }), [{ id: 1, content: "", expected: "" }, { id: 2, content: "", expected: "" }], "an empty file is not no file");
 });
 
-function applyLayouts(moves, existing) {
+// The layout script run by real bash in a scratch state folder. `existing` is the layouts folder as it is found when the
+// script runs (null: no folder); `opts.stubs` are commands put first on PATH ({ name: bash text }, each can `exec` the real
+// one as /usr/bin/<name>); `opts.env` is added to the environment. `after` is everything left in the folder, hidden
+// names included: a folder is "<dir>" and a hidden folder is listed by its contents under its name with the random part cut.
+function runLayouts(moves, existing, opts) {
+  const o = opts || {};
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "startbar-layouts-"));
   const dir = path.join(home, "omarchy", "workspace-layouts");
   try {
@@ -196,39 +205,147 @@ function applyLayouts(moves, existing) {
       fs.mkdirSync(dir, { recursive: true });
       for (const [name, text] of Object.entries(existing)) fs.writeFileSync(path.join(dir, name), text);
     }
-    const argv = W.layoutScript(moves);
+    const bin = path.join(home, "bin");
+    fs.mkdirSync(bin);
+    for (const [name, text] of Object.entries(o.stubs || {})) fs.writeFileSync(path.join(bin, name), "#!/bin/bash\n" + text + "\n", { mode: 0o755 });
+    const argv = L.layoutScript(moves);
     assert.equal(spawnSync("bash", ["-n"], { input: argv[2] }).status, 0);
-    const result = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", env: { ...process.env, XDG_STATE_HOME: home } });
+    const result = spawnSync(argv[0], argv.slice(1), {
+      encoding: "utf8", env: { ...process.env, ...o.env, DIR: dir, XDG_STATE_HOME: home, PATH: bin + ":" + process.env.PATH },
+    });
     const after = {};
-    for (const name of fs.readdirSync(dir)) after[name] = fs.readFileSync(path.join(dir, name), "utf8");
-    return { out: result.stdout.trim(), after };
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir)) {
+        const full = path.join(dir, name);
+        if (!fs.statSync(full).isDirectory()) after[name] = fs.readFileSync(full, "utf8");
+        else if (name.startsWith(".startbar-reorder.")) for (const inner of fs.readdirSync(full)) after[".startbar-reorder/" + inner] = fs.readFileSync(path.join(full, inner), "utf8");
+        else after[name] = "<dir>";
+      }
+    }
+    return { out: result.stdout.trim(), status: result.status, after, dir };
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 }
 
-test("the layout script swaps the files in, leaves no hidden temp behind, and never writes a backup that ends in .lua", () => {
-  const files = { 154: FLOATING(154), 152: DWINDLE(152), default: "x" };
-  const result = applyLayouts(W.layoutMoves([154, 153, 152, 151], files), {
-    "154.lua": FLOATING(154),
-    "152.lua": DWINDLE(152),
-    "default.lua": "x",
-    "7.lua": DWINDLE(7),
-  });
-  assert.equal(result.out, "ok");
+const CHANGED = "error: saved layouts changed meanwhile, left as they are";
+// The files of a reorder of 154..151 as the facts read them, and the folder as it is then.
+const FOUND = { "154.lua": FLOATING(154), "152.lua": DWINDLE(152), "default.lua": "x", "7.lua": DWINDLE(7) };
+const FOUND_MOVES = W.layoutMoves([154, 153, 152, 151], { 154: FLOATING(154), 152: DWINDLE(152), default: "x" });
+
+test("the layout script swaps the files in, and nothing hidden is left behind", () => {
+  const result = runLayouts(FOUND_MOVES, FOUND);
+  assert.deepEqual({ out: result.out, status: result.status }, { out: "ok", status: 0 });
   assert.deepEqual(result.after, { "151.lua": FLOATING(151), "153.lua": DWINDLE(153), "default.lua": "x", "7.lua": DWINDLE(7) });
 });
 
-test("the layout script creates the folder, and content is an argument: quotes and newlines survive", () => {
+test("the layout script creates the folder, and texts are arguments: quotes and newlines survive, and an empty file is not no file", () => {
   const text = 'o.workspace_mode({ workspace = "5", mode = "dwindle" })\n-- $(touch /tmp/x) `y` \'z\'\n';
-  const result = applyLayouts([{ id: 5, content: text }], null);
-  assert.equal(result.out, "ok");
-  assert.deepEqual(result.after, { "5.lua": text });
+  const result = runLayouts([{ id: 5, content: text, expected: null }], null);
+  assert.deepEqual({ out: result.out, status: result.status, after: result.after }, { out: "ok", status: 0, after: { "5.lua": text } });
+  const empty = runLayouts([{ id: 5, content: "", expected: "" }, { id: 6, content: null, expected: "gone\n" }], { "5.lua": "", "6.lua": "gone\n" });
+  assert.deepEqual({ out: empty.out, after: empty.after }, { out: "ok", after: { "5.lua": "" } });
 });
 
-test("a layout script with nothing to do, or a bad id, is null", () => {
-  assert.equal(W.layoutScript([]), null);
-  assert.equal(W.layoutScript([{ id: "1; rm -rf ~", content: null }]), null);
+test("a layout script with nothing to do, a bad id or no expected text is null", () => {
+  assert.equal(L.layoutScript([]), null);
+  assert.equal(L.layoutScript([{ id: "1; rm -rf ~", content: null, expected: null }]), null);
+  assert.equal(L.layoutScript([{ id: 1, content: "x" }]), null, "a move must say what it replaces");
+});
+
+test("the text the facts read of a layout file is, byte for byte, what the script expects to replace", () => {
+  const texts = { 151: "no newline", 152: "one\n", 153: "two\n\n", 154: "", default: "\n  spaced \n" };
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "startbar-facts-"));
+  try {
+    const dir = path.join(home, "omarchy", "workspace-layouts");
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, text] of Object.entries(texts)) fs.writeFileSync(path.join(dir, name + ".lua"), text);
+    const bin = path.join(home, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "hyprctl"), "#!/bin/bash\necho '[]'\n", { mode: 0o755 });
+    const argv = Flow.factsCommand([151, 152, 153, 154], "");
+    const result = spawnSync(argv[0], argv.slice(1), {
+      encoding: "utf8", env: { ...process.env, XDG_STATE_HOME: home, PATH: bin + ":" + process.env.PATH },
+    });
+    assert.deepEqual({ ...Flow.parseFacts(result.stdout).files }, texts);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a file saved again meanwhile, even by a newline, is a conflict: nothing changes", () => {
+  const moves = [{ id: 151, content: "a", expected: "old\n" }, { id: 152, content: null, expected: "keep\n" }];
+  for (const now of ["newer\n", "old", "old\n\n", ""]) {
+    const found = { "151.lua": now, "152.lua": "keep\n", "default.lua": "x" };
+    const result = runLayouts(moves, found);
+    assert.deepEqual({ out: result.out, status: result.status, after: result.after }, { out: CHANGED, status: 1, after: found }, JSON.stringify(now));
+  }
+});
+
+test("a file that appeared or was deleted meanwhile is a conflict: every file is as it was found", () => {
+  const moves = FOUND_MOVES;
+  const appeared = { ...FOUND, "151.lua": "saved by someone\n" };
+  const a = runLayouts(moves, appeared);
+  assert.deepEqual({ out: a.out, status: a.status, after: a.after }, { out: CHANGED, status: 1, after: appeared });
+  const emptied = { ...FOUND, "153.lua": "" };
+  const e = runLayouts(moves, emptied);
+  assert.deepEqual({ out: e.out, status: e.status, after: e.after }, { out: CHANGED, status: 1, after: emptied }, "an empty file is a file");
+  const deleted = { ...FOUND };
+  delete deleted["152.lua"];
+  const d = runLayouts(moves, deleted);
+  assert.deepEqual({ out: d.out, status: d.status, after: d.after }, { out: CHANGED, status: 1, after: deleted });
+});
+
+test("a layout saved on an id that had none is a conflict, though no file was to change", () => {
+  const found = { "154.lua": "saved during the reorder\n" };
+  const result = runLayouts(W.layoutMoves([154, 153], {}), found);
+  assert.deepEqual({ out: result.out, status: result.status, after: result.after }, { out: CHANGED, status: 1, after: found });
+  assert.equal(runLayouts(W.layoutMoves([154, 153], {}), {}).out, "ok");
+});
+
+test("a file that appears after the check and before the placing is never overwritten", () => {
+  // the first hard link made finds 151.lua taken, as when the layout toggle writes it just then
+  const stubs = { ln: "[ ! -e \"$DIR/.mark\" ] && { : > \"$DIR/.mark\"; printf 'saved just now\\n' > \"$DIR/151.lua\"; }\nexec /usr/bin/ln \"$@\"" };
+  const result = runLayouts(FOUND_MOVES, FOUND, { stubs });
+  assert.deepEqual({ out: result.out, status: result.status }, { out: CHANGED, status: 1 });
+  const { ".mark": mark, ...rest } = result.after;
+  assert.equal(mark, "");
+  assert.deepEqual(rest, { ...FOUND, "151.lua": "saved just now\n" }, "the newer file stays, the others are back, nothing hidden is left");
+  // where the file taken had an original, the original is kept in the hidden folder and named
+  const kept = runLayouts([{ id: 151, content: "a", expected: "old\n" }], { "151.lua": "old\n" }, { stubs });
+  assert.match(kept.out, /^error: saved layouts changed meanwhile, left as they are; the previous 151\.lua kept in .*\/\.startbar-reorder\.[A-Za-z0-9]{6}$/);
+  assert.equal(kept.status, 1);
+  assert.equal(kept.after["151.lua"], "saved just now\n");
+  assert.equal(kept.after[".startbar-reorder/old-151"], "old\n");
+  assert.ok(kept.out.includes(kept.dir + "/.startbar-reorder."), "the folder named is the one in the layouts folder");
+});
+
+test("a move or link that fails in the middle puts every original back, byte for byte", () => {
+  const found = { "151.lua": "one\n", "152.lua": "two", "153.lua": "", "154.lua": "four\n\n", "7.lua": "other" };
+  const moves = [
+    { id: 151, content: "n1", expected: "one\n" }, { id: 152, content: "n2", expected: "two" },
+    { id: 153, content: null, expected: "" }, { id: 154, content: "n4", expected: "four\n\n" },
+  ];
+  const mv = runLayouts(moves, found, { stubs: { mv: "for a; do case \"$a\" in */153.lua) exit 1;; esac; done\nexec /usr/bin/mv \"$@\"" } });
+  assert.deepEqual({ out: mv.out, status: mv.status, after: mv.after }, { out: "error: cannot update 153.lua", status: 1, after: found }, "a move aside that fails");
+  const ln = runLayouts(moves, found, { stubs: { ln: "for a; do case \"$a\" in */new-154) exit 1;; esac; done\nexec /usr/bin/ln \"$@\"" } });
+  assert.deepEqual({ out: ln.out, status: ln.status, after: ln.after }, { out: "error: cannot update 154.lua", status: 1, after: found }, "a placing that fails after others succeeded");
+});
+
+test("a file that cannot be staged changes nothing", () => {
+  const stubs = { tee: "for a; do case \"$a\" in */new-152) exit 1;; esac; done\nexec /usr/bin/tee \"$@\"" };
+  const found = { "151.lua": "old", "152.lua": "old2" };
+  const result = runLayouts([{ id: 151, content: "a", expected: "old" }, { id: 152, content: "b", expected: "old2" }], found, { stubs });
+  assert.deepEqual({ out: result.out, status: result.status, after: result.after }, { out: "error: cannot write layouts", status: 1, after: found });
+});
+
+test("an original that cannot be put back is kept, named, and the rest still goes back", () => {
+  const found = { "151.lua": "newer than expected", "152.lua": "two" };
+  const stubs = { ln: "for a; do case \"$a\" in */old-151) exit 1;; esac; done\nexec /usr/bin/ln \"$@\"" };
+  const result = runLayouts([{ id: 151, content: "a", expected: "old" }, { id: 152, content: "b", expected: "two" }], found, { stubs });
+  assert.match(result.out, /^error: saved layouts changed meanwhile, left as they are; the previous 151\.lua kept in .*\/\.startbar-reorder\.[A-Za-z0-9]{6}$/);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.after, { "152.lua": "two", ".startbar-reorder/old-151": "newer than expected" });
 });
 
 // The chunk run by a real Lua against a stand-in `hl` that keeps a set of workspace ids.
@@ -301,46 +418,4 @@ test("with no Window to say it, the ids that have a workspace do", () => {
   assert.equal(W.outcome(path, before, look([153], {})), "untouched");
   assert.equal(W.outcome(path, before, look([152], {})), "unknown");
   assert.equal(W.outcome([153, 152], look([153, 152], {}), look([153, 152], {})), "unknown", "a set the renumbering leaves as it is tells nothing");
-});
-
-function runLayouts(moves, existing, prepare, env) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "startbar-layouts-"));
-  const dir = path.join(home, "omarchy", "workspace-layouts");
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    for (const [name, text] of Object.entries(existing)) fs.writeFileSync(path.join(dir, name), text);
-    if (prepare) prepare(dir);
-    const bin = path.join(home, "bin");
-    fs.mkdirSync(bin);
-    // A `mv` that fails for the files named in FAIL_MV.
-    fs.writeFileSync(path.join(bin, "mv"), "#!/bin/bash\nfor a; do case \"$a\" in */$FAIL_MV) exit 1;; esac; done\nexec /usr/bin/mv \"$@\"\n", { mode: 0o755 });
-    const argv = W.layoutScript(moves);
-    const result = spawnSync(argv[0], argv.slice(1), { encoding: "utf8", env: { ...process.env, ...env, XDG_STATE_HOME: home, PATH: bin + ":" + process.env.PATH } });
-    const after = {};
-    for (const name of fs.readdirSync(dir)) after[name] = fs.statSync(path.join(dir, name)).isDirectory() ? "<dir>" : fs.readFileSync(path.join(dir, name), "utf8");
-    return { out: result.stdout.trim(), status: result.status, after };
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-}
-
-test("a layout file that cannot be moved or removed is named, the others still go, and no temp is left", () => {
-  const moves = [{ id: 151, content: FLOATING(151) }, { id: 152, content: DWINDLE(152) }, { id: 153, content: null }];
-  const moved = runLayouts(moves, { "153.lua": "old" }, null, { FAIL_MV: "152.lua" });
-  assert.deepEqual({ out: moved.out, status: moved.status }, { out: "error: cannot update 152.lua", status: 1 });
-  assert.deepEqual(moved.after, { "151.lua": FLOATING(151) }, "151 went through and 153 was removed; nothing hidden is left");
-  // a folder where the file should be: it cannot be removed
-  const stuck = runLayouts([{ id: 152, content: DWINDLE(152) }, { id: 153, content: null }], {}, (dir) => {
-    fs.mkdirSync(path.join(dir, "153.lua"));
-    fs.writeFileSync(path.join(dir, "153.lua", "x"), "x");
-  });
-  assert.deepEqual({ out: stuck.out, status: stuck.status }, { out: "error: cannot update 153.lua", status: 1 });
-  assert.deepEqual(stuck.after, { "152.lua": DWINDLE(152), "153.lua": "<dir>" });
-  assert.equal(runLayouts([{ id: 1, content: "x" }], {}).out, "ok");
-});
-
-test("a layout file that cannot be staged changes nothing", () => {
-  const blocked = runLayouts([{ id: 151, content: "a" }, { id: 152, content: "b" }], { "151.lua": "old" }, (dir) => fs.mkdirSync(path.join(dir, ".startbar-reorder-152.tmp")));
-  assert.deepEqual({ out: blocked.out, status: blocked.status }, { out: "error: cannot write layouts", status: 1 });
-  assert.equal(blocked.after["151.lua"], "old");
 });

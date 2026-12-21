@@ -8,7 +8,8 @@
 //   3. run reorderScript(path, files, presentIds(path, facts)): prints one line, `ok` or `error: <reason>`. Hyprland is
 //      renumbered or untouched, and untouched when a workspace of the path appeared or went since the facts were read.
 //      `error: Hyprland did not answer` (NO_ANSWER) says nothing about what happened: outcome() reads it from a second look.
-//   4. only after `ok`: DockSections.rotatePins on the Pins, and run layoutScript(layoutMoves(path, files)).
+//   4. only after `ok`: DockSections.rotatePins on the Pins, and run DockLayoutFiles.layoutScript(layoutMoves(path, files)), which applies
+//      the layout files all or nothing, leaving a file saved since the facts were read as it is.
 // `files` is { "<id>": text of workspace-layouts/<id>.lua, default: text of default.lua }, an id that has no file left out.
 
 .import "DockSections.js" as Sections
@@ -269,8 +270,9 @@ function reorderScript(path, files, present) {
 
 // What happens to the layout files when the path is renumbered: for each id, the file `<id>.lua` is rewritten from the
 // file of the workspace that moves there, its `workspace = "<old>"` made `workspace = "<id>"`, or deleted when that
-// workspace had none. Ids where nothing changes (no file before or after) are left out. [{ id, content }], content
-// null for a delete.
+// workspace had none. Every id of the path is listed, so that a file saved on one that had none is noticed. [{ id, content, expected }]:
+// `content` null for a delete, `expected` the text of `<id>.lua` as `files` has it (null when it had no file), which
+// is what `layoutScript` insists on finding.
 function layoutMoves(path, files) {
   if (!validPath(path)) return [];
   var moves = [];
@@ -279,45 +281,15 @@ function layoutMoves(path, files) {
     var from = all[i].from;
     var to = all[i].to;
     var has = own(files, from) && typeof files[from] === "string";
-    if (!has && !(own(files, to) && typeof files[to] === "string")) continue;
-    moves.push({ id: to, content: has ? files[from].split("workspace = \"" + from + "\"").join("workspace = \"" + to + "\"") : null });
+    var there = own(files, to) && typeof files[to] === "string";
+    moves.push({
+      id: to,
+      content: has ? files[from].split("workspace = \"" + from + "\"").join("workspace = \"" + to + "\"") : null,
+      expected: there ? files[to] : null,
+    });
   }
   moves.sort(function (a, b) { return a.id - b.id; });
   return moves;
-}
-
-// The command that applies `layoutMoves`: every new file is written under a hidden name that does not end in `.lua`
-// (Omarchy loads each `.lua` in the folder, so a stray copy must never look like one), then moved into place, and a
-// deleted one removed. Ids and content are arguments, not script text. Prints `ok`, or `error: <reason>` and exits 1:
-// a file that could not be written leaves everything as it was, a move or remove that failed is named (`cannot update
-// 153.lua 154.lua`) after the others have been tried. The writes have their own short timeout (a stuck disk must not
-// hang the script); the moves are local renames and never given one, so the script is never cut off between two of them.
-// null when there is nothing to do.
-function layoutScript(moves) {
-  if (!Array.isArray(moves) || !moves.length) return null;
-  var args = [];
-  for (var i = 0; i < moves.length; i++) {
-    if (Sections.idOf(moves[i].id) === null) return null;
-    args.push(String(moves[i].id), moves[i].content === null ? "delete" : "write", moves[i].content === null ? "" : String(moves[i].content));
-  }
-  var script = "dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts\"\n"
-    + "mkdir -p \"$dir\" || { echo 'error: cannot create the layouts folder'; exit 1; }\n"
-    + "all=(\"$@\")\n"
-    + "stage() { printf '%s' \"$3\" | timeout 3 tee -- \"$dir/.startbar-reorder-$1.tmp\" >/dev/null; }\n"
-    + "while [ $# -ge 3 ]; do\n"
-    + "  if [ \"$2\" = write ]; then stage \"$1\" \"$2\" \"$3\" || { rm -f \"$dir\"/.startbar-reorder-*.tmp; echo 'error: cannot write layouts'; exit 1; }; fi\n"
-    + "  shift 3\n"
-    + "done\n"
-    + "set -- \"${all[@]}\"\n"
-    + "bad=\n"
-    + "while [ $# -ge 3 ]; do\n"
-    + "  if [ \"$2\" = write ]; then mv -f \"$dir/.startbar-reorder-$1.tmp\" \"$dir/$1.lua\" || bad=\"$bad $1.lua\"; else rm -f \"$dir/$1.lua\" || bad=\"$bad $1.lua\"; fi\n"
-    + "  shift 3\n"
-    + "done\n"
-    + "rm -f \"$dir\"/.startbar-reorder-*.tmp\n"
-    + "[ -z \"$bad\" ] && { echo ok; exit 0; }\n"
-    + "echo \"error: cannot update$bad\"; exit 1";
-  return Script.argv(script, args);
 }
 
 if (typeof module !== "undefined" && module.exports) {
@@ -325,6 +297,6 @@ if (typeof module !== "undefined" && module.exports) {
     BLOCK_SIZE: BLOCK_SIZE, SPARE_FROM: SPARE_FROM, MODES: MODES, NO_ANSWER: NO_ANSWER, blockIndex: blockIndex, reorderPath: reorderPath,
     parseWorkspaces: parseWorkspaces, parseMinimized: parseMinimized, parsePlaces: parsePlaces, factsOf: factsOf, presentIds: presentIds,
     snapshotOf: snapshotOf, outcome: outcome, refusal: refusal, parseLayoutMode: parseLayoutMode,
-    reorderScript: reorderScript, layoutMoves: layoutMoves, layoutScript: layoutScript,
+    reorderScript: reorderScript, layoutMoves: layoutMoves,
   };
 }
