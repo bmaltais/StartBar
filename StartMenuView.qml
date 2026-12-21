@@ -24,6 +24,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import "StartMenu.js" as StartMenu
 import "StartMenuApps.js" as StartMenuApps
 import "StartMenuActions.js" as StartMenuActions
@@ -40,14 +41,14 @@ Item {
   required property real dockGap       // the space between the card and the bar
   required property var settings       // dockSettings: startPins, recentApps, startPlaces, pins, apply(intent)
   property var scheme: null            // DockConfig.schemeColors: a fixed dark/light palette, null to follow the theme
-  readonly property color colBackground: scheme ? scheme.background : Color.popups.background
+  readonly property color colBackground: scheme ? scheme.background : Commons.Color.popups.background
   property bool glassy: false          // Omarchy's Glassy bar: the card is see-through (Service.qml `glassy`)
   readonly property color colSurface: glassy ? Util.alpha(colBackground, Math.min(colBackground.a, 0.6)) : colBackground
-  readonly property color colText: scheme ? scheme.foreground : Color.popups.text
-  readonly property color colBorder: scheme ? scheme.border : Color.popups.border
-  readonly property color colForeground: scheme ? scheme.foreground : Color.foreground
-  readonly property color colAccent: scheme ? scheme.accent : Color.accent
-  readonly property color colOnAccent: scheme ? scheme.background : Color.background
+  readonly property color colText: scheme ? scheme.foreground : Commons.Color.popups.text
+  readonly property color colBorder: scheme ? scheme.border : Commons.Color.popups.border
+  readonly property color colForeground: scheme ? scheme.foreground : Commons.Color.foreground
+  readonly property color colAccent: scheme ? scheme.accent : Commons.Color.accent
+  readonly property color colOnAccent: scheme ? scheme.background : Commons.Color.background
   required property real panelWidth
   required property real panelHeight
   required property real buttonX       // the Start button's x, for left-aligned icons
