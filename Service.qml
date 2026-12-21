@@ -14,6 +14,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
 import "DockConfig.js" as DockConfig
@@ -81,17 +82,17 @@ Item {
   readonly property bool autoHide: taskbar.autoHide
   // A fixed palette for colorScheme dark/light, null to follow the theme.
   readonly property var scheme: DockConfig.schemeColors(taskbar.colorScheme)
-  readonly property color colBackground: scheme ? scheme.background : Color.background
-  readonly property color colForeground: scheme ? scheme.foreground : Color.foreground
-  readonly property color colMuted: scheme ? scheme.muted : Color.muted
-  readonly property color colAccent: scheme ? scheme.accent : Color.accent
-  readonly property color colBorder: scheme ? scheme.border : Color.muted
+  readonly property color colBackground: scheme ? scheme.background : Commons.Color.background
+  readonly property color colForeground: scheme ? scheme.foreground : Commons.Color.foreground
+  readonly property color colMuted: scheme ? scheme.muted : Commons.Color.muted
+  readonly property color colAccent: scheme ? scheme.accent : Commons.Color.accent
+  readonly property color colBorder: scheme ? scheme.border : Commons.Color.muted
   // The same choice for what rises from the bar (the Start menu, the menus,
   // the hover previews and tooltips), which otherwise wear the theme's popup
   // colours.
-  readonly property color colPopupBackground: scheme ? scheme.background : Color.popups.background
-  readonly property color colPopupText: scheme ? scheme.foreground : Color.popups.text
-  readonly property color colPopupBorder: scheme ? scheme.border : Color.popups.border
+  readonly property color colPopupBackground: scheme ? scheme.background : Commons.Color.popups.background
+  readonly property color colPopupText: scheme ? scheme.foreground : Commons.Color.popups.text
+  readonly property color colPopupBorder: scheme ? scheme.border : Commons.Color.popups.border
 
   // How every menu and window the plugin raises looks, after Windows 11:
   // rounded corners (never sharper than the Start menu's), a hairline edge in
@@ -1779,7 +1780,7 @@ Item {
           height: Style.space(32)
           radius: root.menuRowRadius
           color: settingsWindow.confirmingReset
-            ? Util.alpha(Color.urgent, 0.5)
+            ? Util.alpha(Commons.Color.urgent, 0.5)
             : (resetMouse.containsMouse ? Style.hoverFillFor(root.colForeground, root.colAccent) : Util.alpha(root.colPopupText, 0.08))
 
           Text {
@@ -2125,7 +2126,7 @@ Item {
               width: Style.space(28)
               height: width
               radius: root.menuRowRadius
-              color: removeMouse.containsMouse ? Util.alpha(Color.urgent, 0.5) : "transparent"
+              color: removeMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.5) : "transparent"
               Text { textFormat: Text.PlainText; anchors.centerIn: parent; text: "✕"; color: root.colPopupText; font.pixelSize: Style.font.caption }
               MouseArea { id: removeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: listBox.removeAt(placeEntry.index) }
             }
@@ -3215,7 +3216,7 @@ Item {
                   visible: dockItem.attention
                   anchors.fill: parent
                   radius: Style.cornerRadius
-                  color: Util.alpha(Color.urgent, 0.35)
+                  color: Util.alpha(Commons.Color.urgent, 0.35)
                 }
 
                 // A Group Item (groupWindows, docs/SPEC.md "Grouping") shows the
@@ -3896,7 +3897,7 @@ Item {
                       width: Style.space(20)
                       height: width
                       radius: Style.cornerRadius
-                      color: closeMouse.containsMouse ? Util.alpha(Color.urgent, 0.5) : "transparent"
+                      color: closeMouse.containsMouse ? Util.alpha(Commons.Color.urgent, 0.5) : "transparent"
 
                       Text {
                         textFormat: Text.PlainText
