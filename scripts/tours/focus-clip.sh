@@ -14,7 +14,7 @@ with_settings '{"focusFollowsMouse": true, "raiseOnFocus": true}'
 
 tour_setup() {
   float_win com.mitchellh.ghostty "Terminal" 1f3b2d 640 220 520 340 >/dev/null
-  float_win org.gnome.Nautilus "Documents" 2a3550 220 140 520 340 >/dev/null
+  float_win folio "Documents" 2a3550 220 140 520 340 >/dev/null
   settle_focus
 }
 

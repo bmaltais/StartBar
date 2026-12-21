@@ -13,8 +13,8 @@ TOUR_CROP=640x260+0+540
 TOUR_MAX_SECONDS=120
 
 tour_setup() {
-  pose org.gnome.Nautilus "Documents" 2a3550 2
-  pose org.gnome.Nautilus "Downloads" 3d3a52 3
+  pose folio "Documents" 2a3550 2
+  pose folio "Downloads" 3d3a52 3
   pose com.mitchellh.ghostty "Terminal" 1f3b2d 4
   pose btop "btop" 4a2f3a 5
   item_center '.appId == "btop"' >/dev/null
@@ -28,7 +28,7 @@ tour_play() {
   read -r x y < <(item_center '.appId == "com.mitchellh.ghostty"')
   glide "$x" "$((y - 30))"; glide "$x" "$y"; sleep 1.4
   # The group of two windows: its Preview, then a thumbnail.
-  read -r x y < <(item_center '.appId == "org.gnome.Nautilus"')
+  read -r x y < <(item_center '.appId == "folio"')
   glide "$x" "$y"
   read -r px py pw ph < <(menu_rect preview)
   sleep 1.6

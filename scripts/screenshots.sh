@@ -72,8 +72,8 @@ inside() { ( eval "$("$DEV" env)"; "$@" ); }
 
 # The Dock as the README shows it, with windows to fill it.
 "$DEV" set "$TOUR_PLUGIN_ENTRY" >/dev/null
-inside pose org.gnome.Nautilus "Documents" 2a3550 2
-inside pose org.gnome.Nautilus "Downloads" 3d3a52 3
+inside pose folio "Documents" 2a3550 2
+inside pose folio "Downloads" 3d3a52 3
 inside pose com.mitchellh.ghostty "Terminal" 1f3b2d 4
 inside pose btop "btop" 4a2f3a 5
 inside settle_focus
@@ -290,7 +290,7 @@ fi
 # Preview and the Dock under it.
 if wanted preview; then
   park
-  if item=$(wait_for '.items[] | select(.appId == "org.gnome.Nautilus") | [.x, .y, .width, .height] | @tsv'); then
+  if item=$(wait_for '.items[] | select(.appId == "folio") | [.x, .y, .width, .height] | @tsv'); then
     read -r x y w h <<<"$item"
     # From the Dock's edge first: jumping straight onto an Item can lose the hover.
     at $((mw / 2)) $((mh - 2)); sleep 0.5

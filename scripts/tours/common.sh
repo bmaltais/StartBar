@@ -20,11 +20,11 @@ TOUR_SANDBOX_LINK=(.local/share/icons)
 TOUR_REAL_UNCHANGED=(.config/omarchy/shell.json .local/share/applications)
 
 ID=io.github.bmaltais.startbar
-TOUR_PINS=(org.gnome.Nautilus com.mitchellh.ghostty microsoft-edge com.microsoft.VSCode obsidian)
+TOUR_PINS=(folio com.mitchellh.ghostty microsoft-edge com.microsoft.VSCode obsidian)
 TOUR_PLUGIN_ENTRY=$(jq -cn --argjson pins "$(printf '%s\n' "${TOUR_PINS[@]}" | jq -R . | jq -sc .)" '{
   alignment: "left", colorScheme: "theme", showStart: true, startCommand: "builtin", startHoverOpen: false, showClock: false,
   showWorkspaceBadge: false, transparent: false, groupWindows: true, showPreviews: true, previewPeek: true, previewWarpPointer: false,
-  autoHide: false, position: "bottom", reserveSpace: true, edgeSpacing: 12, pins: $pins, startPins: $pins}')
+  autoHide: false, workspaceSections: false, workspacePins: {}, position: "bottom", reserveSpace: true, edgeSpacing: 12, pins: $pins, startPins: $pins}')
 
 tour_requires() {
   local app missing=()

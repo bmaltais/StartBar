@@ -14,7 +14,7 @@ TOUR_MAX_SECONDS=150
 with_settings '{"snapLayouts": true}'
 
 tour_setup() {
-  WIN=$(float_win org.gnome.Nautilus "Documents" 2a3550 380 180 520 330)
+  WIN=$(float_win folio "Documents" 2a3550 380 180 520 330)
   settle_focus
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$WIN\" })" >/dev/null
 }

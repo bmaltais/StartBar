@@ -38,7 +38,7 @@ It shows a taskbar along the bottom of every monitor, or any other edge you choo
 
 - **Every window.** One icon per open window, across all workspaces and monitors. Click to jump to it.
 - **Pins.** Keep apps in the bar whether or not they are running. Drag to reorder, drag out to unpin.
-- **Grouped windows.** Optionally stack an app's windows into one icon and pick the window from the previews, as on Windows.
+- **Grouped windows.** An app's windows stack into one icon (on by default); pick the window from the previews, as on Windows.
 - **Any edge.** Bottom (the default), top, left or right, as a row or a column. Menus and previews open toward the screen, as on Windows 11.
 - **Extras.** Auto-hide, a clock, workspace badges, a transparent bar, reserved space so maximized windows stop at the bar.
 
@@ -73,6 +73,8 @@ Colours and fonts follow the current Omarchy theme live, or pick a fixed light o
 
 <img src="screenshots/sections.png" alt="A Dock grouped by workspace: a pinned terminal on the shelf, then Sections numbered 2 to 5, workspace 2 open with its pinned browser and its window, the others folded into stacks" width="550">
 
+<img src="screenshots/sections-clip.avif" alt="The Dock grouped by workspace: resting the pointer on a folded workspace opens it, and clicking an icon goes to its workspace" width="640">
+
 Group the Dock by workspace, as in [Spacedock](https://github.com/priard/spacedock) (MIT), which inspired it. Each monitor's Dock shows the workspaces of that monitor, numbered as Omarchy's bar numbers them, after a **shelf** of Pins that are on every Dock.
 
 - **A Section per workspace.** A number, the workspace's Pins, then the windows running there. Click the number to go to the workspace; if nothing runs there, it starts the workspace's Pins, as a set.
@@ -81,7 +83,7 @@ Group the Dock by workspace, as in [Spacedock](https://github.com/priard/spacedo
 - **Drag to pin.** Drag an icon onto another Section to pin it there and move its windows along, onto the shelf to pin it to the shelf, off the bar to unpin.
 - **Drag a number to reorder workspaces.** Windows, focus, Pins and saved layouts follow their workspace; a workspace that cannot move (a special one, one with a minimized window) says why.
 
-It is off by default, so updating changes nothing. Turn it on with **Group by workspace** in the bar's right-click menu or the settings window, or set `"workspaceSections": true` in StartBar's entry in `shell.json`. `foldSections` turns folding off. [Details](docs/SPEC.md#workspace-sections) and [the decision](docs/adr/0003-workspace-sections-are-opt-in-and-per-monitor.md).
+It is off by default, so updating does not regroup your Dock. Turn it on with **Group by workspace** in the bar's right-click menu or the settings window, or set `"workspaceSections": true` in StartBar's entry in `shell.json`. **Fold other workspaces** (`foldSections`) turns folding off. [Details](docs/SPEC.md#workspace-sections) and [the decision](docs/adr/0003-workspace-sections-are-opt-in-and-per-monitor.md).
 
 ### Right-click an icon
 
@@ -119,13 +121,13 @@ Changes apply as you make them. There are two ways in.
 
 ### Right-click the bar
 
-The common options, kept short: icon alignment, position (bottom, top, left or right), colours, the Start button and window previews open a submenu beside them, and the everyday toggles (auto-hide, clock, group windows, workspace badge, transparent background) sit below. Options that mean nothing while another is off are dimmed. The last row, **Settings…**, opens the full window.
+The common options, kept short: icon alignment, position (bottom, top, left or right), colours, the Start button and window previews open a submenu beside them, and the everyday toggles (auto-hide, clock, group windows, group by workspace, workspace badge, transparent background) sit below. Options that mean nothing while another is off are dimmed. The last row, **Settings…**, opens the full window.
 
 <img src="screenshots/bar-menu-clip.avif" alt="The bar's right-click menu: the pointer goes down its rows, and Icon alignment, Position, Colors, Start button and Window previews each open a submenu beside them" width="640">
 
 ### The settings window
 
-A control for every option, laid out like the Windows 11 settings: a search box at the top, the pages down the left (Taskbar, Windows, Start menu) and the chosen page on the right. Drag the title bar to move it. Options that follow another one are indented and dimmed while it is off.
+A control for every option, laid out like the Windows 11 settings: a search box at the top, the pages down the left (Taskbar, Windows, Start menu, Keyboard) and the chosen page on the right. Drag the title bar to move it. Options that follow another one are indented and dimmed while it is off.
 
 <img src="screenshots/settings-clip.avif" alt="The settings window: the Taskbar, Windows and Start menu pages, a search for icon listing the matching settings from every page, and the clock switched on and off" width="640">
 

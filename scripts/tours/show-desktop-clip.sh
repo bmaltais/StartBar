@@ -11,7 +11,7 @@ TOUR_CROP=1280x800+0+0
 TOUR_GIF_WIDTH=800
 TOUR_MAX_SECONDS=150
 tour_setup() {
-  float_win org.gnome.Nautilus "Documents" 2a3550 120 140 480 320 >/dev/null
+  float_win folio "Documents" 2a3550 120 140 480 320 >/dev/null
   float_win com.mitchellh.ghostty "Terminal" 1f3b2d 460 260 500 320 >/dev/null
   float_win btop "btop" 4a2f3a 780 120 420 300 >/dev/null
   settle_focus

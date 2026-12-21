@@ -14,9 +14,9 @@ TOUR_MAX_SECONDS=150
 with_settings '{"snapLayouts": true}'
 
 tour_setup() {
-  WIN=$(float_win org.gnome.Nautilus "Documents" 2a3550 380 180 520 330)
+  WIN=$(float_win folio "Documents" 2a3550 380 180 520 330)
   settle_focus
-  item_center '.appId == "org.gnome.Nautilus"' >/dev/null
+  item_center '.appId == "folio"' >/dev/null
 }
 
 # zone_click LAYOUT-COLUMN LAYOUT-ROW FX FY: click inside a thumbnail of the open menu's picker, at that fraction of it.
@@ -31,7 +31,7 @@ zone_click() {
 tour_play() {
   local x y
   glide 640 "$((H - 200))"; sleep 1.0
-  read -r x y < <(item_center '.appId == "org.gnome.Nautilus"')
+  read -r x y < <(item_center '.appId == "folio"')
   rclick "$x" "$y" 0.8
   sleep 0.8
   zone_click 0 0 25 50          # halves, the left one
