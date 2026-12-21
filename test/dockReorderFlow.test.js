@@ -95,9 +95,9 @@ test("only on ok: the Pins rotate, the layout files follow, then Omarchy's bar i
   assert.equal(settled.timers.guard, "stop");
 });
 
-test("with no layout files the refresh follows the Pins at once", () => {
+test("with no layout files the script still runs, to see that none has appeared", () => {
   const { log } = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText() }, { type: "ran", text: "ok" });
-  assert.deepEqual(types(log[2]), ["pins", "refresh"]);
+  assert.deepEqual(types(log[2]), ["pins", "layouts"]);
 });
 
 test("an error from the reorder changes nothing else", () => {
@@ -116,12 +116,28 @@ test("saved layouts that could not be written are said, and the reorder stands",
     { type: "ran", text: "ok" }, { type: "layouts", ok: false });
   assert.deepEqual(log[3].effects[0], { type: "notice", text: "Workspaces were reordered, but their saved layout modes could not be updated" });
   const named = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) },
-    { type: "ran", text: "ok" }, { type: "layouts", ok: false, detail: "cannot update 153.lua" }).log[3];
-  assert.match(named.effects[0].text, /\(cannot update 153\.lua\)$/);
+    { type: "ran", text: "ok" }, { type: "layouts", ok: false, detail: "saved layouts changed meanwhile, left as they are" }).log[3];
+  assert.equal(named.effects[0].text,
+    "Workspaces were reordered, but their saved layout modes could not be updated (saved layouts changed meanwhile, left as they are)");
   assert.deepEqual(types(named), ["notice", "refresh"]);
 });
 
 const BEFORE = factsText({ clients: JSON.stringify([{ address: "0xa", workspace: { id: 154 } }, { address: "0xb", workspace: { id: 153 } }]) });
+
+test("a layout script past its guard is not killed: a new drop waits for it, and its late failure is said", () => {
+  const drop = { type: "drop", path: [154, 153] };
+  const slow = run(F.initial(), drop, { type: "facts", text: factsText({}) }, { type: "ran", text: "ok" }, { type: "timeout" },
+    { type: "refreshed" }, { type: "settled" });
+  assert.deepEqual(types(slow.log[3]), ["notice", "refresh"]);
+  assert.equal(slow.state.phase, "idle");
+  const again = F.transition(slow.state, drop);
+  assert.deepEqual(types(again), ["notice"]);
+  assert.equal(again.state.phase, "idle");
+  const late = F.transition(again.state, { type: "layouts", ok: false, detail: "cannot write layouts" });
+  assert.deepEqual(types(late), ["notice", "refresh"]);
+  assert.match(late.effects[0].text, /\(cannot write layouts\)$/);
+  assert.equal(F.transition(late.state, drop).state.phase, "facts");
+});
 
 test("each phase has its own guard, and the rows are free only when the flow is idle", () => {
   const { log } = run(F.initial(), { type: "drop", path: [154, 153] }, { type: "facts", text: factsText({ layouts: { 154: FLOATING(154) } }) }, { type: "ran", text: "ok" },
@@ -150,14 +166,14 @@ test("a guard that runs out ends its phase: the facts read nothing, the others g
   assert.equal(layouts.state.phase, "refresh");
   assert.equal(layouts.log[3].timers.guard, F.GUARD_MS.refresh);
   // a stuck refresh is aborted and the rows settle
-  const refreshing = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "timeout" });
-  assert.deepEqual(types(refreshing.log[3]), ["abort"]);
-  assert.equal(refreshing.log[3].timers.settle, "start");
+  const refreshing = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "layouts", ok: true }, { type: "timeout" });
+  assert.deepEqual(types(refreshing.log[4]), ["abort"]);
+  assert.equal(refreshing.log[4].timers.settle, "start");
   assert.equal(refreshing.state.phase, "settle");
   // and the last phase just ends
-  const settling = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "refreshed" }, { type: "timeout" });
+  const settling = to(drop, { type: "facts", text: BEFORE }, { type: "ran", text: "ok" }, { type: "layouts", ok: true }, { type: "refreshed" }, { type: "timeout" });
   assert.equal(settling.state.phase, "idle");
-  assert.equal(settling.log[4].timers.guard, "stop");
+  assert.equal(settling.log[5].timers.guard, "stop");
   assert.deepEqual(F.transition(F.initial(), { type: "timeout" }).effects, []);
 });
 

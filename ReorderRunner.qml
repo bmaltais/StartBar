@@ -52,7 +52,6 @@ Scope {
     else if (effect.type === "abort") {
       facts.running = false
       renumber.running = false
-      layouts.running = false
       refresh.running = false
     }
   }
