@@ -8,7 +8,7 @@ All settings are stored (along with Pins and Placed Pin positions) in the Dock's
 
 ### The bar
 
-The Dock is a Windows 11-style bar along the bottom edge of every monitor.
+The Dock is a Windows 11-style bar along the bottom edge (or another, `position`) of every monitor.
 
 ```json
 {
@@ -34,6 +34,8 @@ The Dock is a Windows 11-style bar along the bottom edge of every monitor.
 | `iconSize` | `48` | Largest icon size in px; icons are also limited to `barHeight - 20` and shrink further to fit when there are many windows |
 | `showWorkspaceBadge` | `false` | Workspace number or name over each window's icon |
 | `groupWindows` | `true` | One stacked icon per app with two or more windows; hover it to pick a window from the previews |
+| `workspaceSections` | `false` | Group the Dock's Items by workspace: each workspace of the monitor is a Section with its number, after the shelf (the Pins). Windows keep Launch Order within a Section, and a Pin can belong to one workspace (the Item menu's "Pin to workspace") |
+| `foldSections` | `true` | With `workspaceSections`: a Section for a workspace you are not on folds into a stack of up to three icons; rest the pointer on it for about half a second to open it, and it folds again once the pointer has been off the Dock for a third of a second. The shelf folds too when it holds more than one Pin |
 | `barHeight` | `48` | Bar height in px |
 | `edgeSpacing` | `12` | Space in px at the start of the bar before the Start button, and between the bar and the menus and previews that rise from it (the Start menu's side margin matches it) |
 | `opacity` | `0.9` | Bar background opacity, 0 to 1 (at most 0.35 while Omarchy's bar is Glassy) |
@@ -49,18 +51,22 @@ The Dock is a Windows 11-style bar along the bottom edge of every monitor.
 | `raiseOnFocus` | `false` | A floating Window that takes focus, by hover or any other way, is raised above the other floating Windows. Tiled Windows are left alone, and nothing is raised while a Preview peek is showing a Window |
 | `snapLayouts` | `false` | The Item menu of a Window Item, and the Preview menu of a Window, start with eight layouts (halves, two stacked, thirds, quarters, a main pane with two beside it, one on top with two below it, 2/3 and 1/3 side by side, and a full one that maximizes). Choosing a zone resizes and moves that Window into it (a tiled Window is never floated: with two or three tiles it sees the shapes they can take and a click reshapes the workspace, with more it sees the tiles and a click swaps with one). A tiled Window's menu also gets Move left, right, up and down |
 | `snapFillOthers` | `false` | With Snap layouts on: choosing a zone also places the workspace's other windows, most recently used first, in the layout's remaining zones. They become floating (Tile puts one back) |
-| `snapKeyMaximize` | `f` | With Snap layouts on, a key pressed in the Super+Z picker acts on the window and closes the picker: Maximize (toggle). In the settings window click the field and press the key, with any Ctrl, Alt, Shift or Super; Backspace clears it, Escape cancels. It is stored as a chord (`f`, `up`, `ctrl+m`, `ctrl+shift+f5`). A bound key wins over the picker's own use of it (digits, arrows, `m`); Escape cannot be bound. If two actions share a chord the first listed here keeps it |
-| `snapKeyFullscreen` | `x` | Super+Z key: Full screen (toggle) |
-| `snapKeyFloat` | `t` | Super+Z key: Float or tile the window |
-| `snapKeyCenter` | `c` | Super+Z key: Center (a floating window only) |
-| `snapKeyPin` | `p` | Super+Z key: Pin on top (a floating window only) |
-| `snapKeyScratchpad` | `s` | Super+Z key: Move to scratchpad |
-| `snapKeyMoveLeft` | `h` | Super+Z key: Move left (a tiled window only) |
-| `snapKeyMoveDown` | `j` | Super+Z key: Move down (a tiled window only) |
-| `snapKeyMoveUp` | `k` | Super+Z key: Move up (a tiled window only) |
-| `snapKeyMoveRight` | `l` | Super+Z key: Move right (a tiled window only) |
-| `snapKeyClose` | `(none)` | Super+Z key: Close the window; unset by default |
-| `newWindowWorkspace` | `off` | `off`, `normal`, `maximized` or `fullscreen`. Otherwise a Window that opens tiled beside other Windows moves to the lowest-numbered empty workspace and is shown that way there (`normal` leaves its state alone). Floating Windows Omarchy did not float itself, and full screen ones, are left alone. A leftover `true` reads as `maximized` |
+| `snapKeyMaximize` | `f` | With Snap layouts on, a key pressed in the snap picker acts on the window and closes the picker: Maximize (toggle). In the settings window click the field and press the key, with any Ctrl, Alt, Shift or Super; Backspace clears it, Escape cancels. It is stored as a chord (`f`, `up`, `ctrl+m`, `ctrl+shift+f5`). A bound key wins over the picker's own use of it (digits, arrows, `m`); Escape cannot be bound. If two actions share a chord the first listed here keeps it |
+| `snapKeyFullscreen` | `x` | Snap picker key: Full screen (toggle) |
+| `snapKeyFloat` | `t` | Snap picker key: Float or tile the window |
+| `snapKeyCenter` | `c` | Snap picker key: Center (a floating window only) |
+| `snapKeyPin` | `p` | Snap picker key: Pin on top (a floating window only) |
+| `snapKeyScratchpad` | `s` | Snap picker key: Move to scratchpad |
+| `snapKeyMoveLeft` | `h` | Snap picker key: Move left (a tiled window only) |
+| `snapKeyMoveDown` | `j` | Snap picker key: Move down (a tiled window only) |
+| `snapKeyMoveUp` | `k` | Snap picker key: Move up (a tiled window only) |
+| `snapKeyMoveRight` | `l` | Snap picker key: Move right (a tiled window only) |
+| `snapKeyClose` | `(none)` | Snap picker key: Close the window; unset by default |
+| `keySnapPicker` | `super+z` | Command key: opens the snap picker for the active window. Bound only while `snapLayouts` is on. A chord with at least one of Super, Ctrl or Alt (`super+z`, `ctrl+u`, `super+shift+f5`); in the settings window click the field and press it. Absent uses the default; `""` leaves the command unbound. A key another binding already holds is not taken (the row says what holds it) |
+| `keyShowDesktop` | `super+d` | Command key: Show desktop (toggle). Same rules as `keySnapPicker`, without the `snapLayouts` condition |
+| `keyStartMenu` | `""` | Command key: toggles the Start menu on the focused monitor. Unbound by default |
+| `keySettings` | `""` | Command key: opens the settings window on the focused monitor. Unbound by default |
+| `newWindowWorkspace` | `off` | `off`, `normal`, `maximized` or `fullscreen`. Otherwise a Window that opens tiled beside other Windows moves to the lowest-numbered empty workspace (in its monitor's Omarchy block of ten, when Omarchy has one) and is shown that way there (`normal` leaves its state alone). Floating Windows Omarchy did not float itself, and full screen ones, are left alone. A leftover `true` reads as `maximized` |
 | `showPreviews` | `true` | Hover thumbnails with a close button |
 | `previewSlide` | `true` | The hover preview rises out of the Dock edge when it appears; it still disappears at once |
 | `previewPeek` | `true` | Hovering a preview thumbnail focuses that window to show it (switching workspace if needed); a maximized or full-screen window covering it is un-maximized for the peek; moving away restores the focus, workspaces and maximized state; clicking keeps it |
@@ -76,12 +82,12 @@ With `"startCommand": "builtin"`, the default, the Start button opens a menu anc
 - **Search** at the top: type to filter every installed app; Up/Down and Enter launch; Escape backs out one layer at a time.
 - **Pinned**: a six-column grid. Right-click any app to **Pin to Start** or **Unpin from Start** (or pin it to the Dock). Until you change it, it shows your Dock Pins.
 - **All apps ›**: an A-Z list with letter headings.
-- **Recommended**: the last six apps launched from the menu.
+- **Recommended**: the last six apps launched, from the menu or any other way (an app's window opening counts).
 - **Places** (left column): Home and your Documents, Downloads, Pictures, Music and Videos folders, from `~/.config/user-dirs.dirs`. One click opens a folder in your file manager.
 - **Keyboard**: bind a key (say Super) to `omarchy-shell io.github.bmaltais.startbar startMenu` to toggle the menu. With nothing typed, the arrow keys walk Pinned then Recommended and Enter launches; in All apps, Up/Down walk the list. Click a letter heading in All apps for an A-Z jump grid.
 - **Reorder pins**: drag a pinned app to a new slot.
 - **Settings** (bottom of the Places column): opens Omarchy's setup menu.
-- **Account and power** (bottom): your name and `~/.face` picture; click them for Lock and Sign out; the power button has Sleep, Restart and Shut down.
+- **Account and power** (bottom): your name and `~/.face` picture; click them for Lock and Sign out; the power button has Restart and Shut down.
 
 It is the one part of the Dock that takes keyboard focus, and only while open.
 
@@ -93,12 +99,12 @@ It is the one part of the Dock that takes keyboard focus, and only while open.
 
 ### Settings window
 
-Right-click an empty part of the bar and choose **Settings…** (or run `omarchy-shell io.github.bmaltais.startbar settings`, handy for a keybinding) to open a window with a widget for every option in the tables above, with pages listed down the left (Taskbar, Windows, Start menu), a search box centred at the top to find a setting by typing, and options that depend on another one dimmed while it is off: switches, choice buttons, steppers, a slider for opacity, text fields, and an editor for the Start menu's Places folders. Changes apply instantly and are saved to `shell.json`. "Reset to defaults" (click twice) puts every setting back; your Pins and Start menu pins are kept.
+Right-click an empty part of the bar and choose **Settings…** (or run `omarchy-shell io.github.bmaltais.startbar settings`, handy for a keybinding) to open a window with a widget for every option in the tables above, with pages listed down the left (Taskbar, Windows, Start menu, Keyboard), a search box centred at the top to find a setting by typing, and options that depend on another one dimmed while it is off: switches, choice buttons, steppers, a slider for opacity, text fields, key fields (press the key), and an editor for the Start menu's Places folders. Changes apply instantly and are saved to `shell.json`. "Reset to defaults" (click twice) puts every setting back; your Pins and Start menu pins are kept.
 
 ### Menus
 
-- **Right-click an icon**: Pin/Unpin, New Window and the app's own actions; for a window, Maximize/Restore, Full screen/Exit full screen, Float/Tile, and when floating Center and Pin on top; Move to scratchpad; then the app and Pin/Unpin; and last, Close window (Close all windows for a group). The menu stays open until you pick a row, click outside it, or move the pointer off it.
-- **Right-click the bar** (an empty part) opens a short menu: Icon alignment, Position, Colors, Start button and Window previews are sections that open a submenu beside them, and the everyday toggles follow (auto-hide, clock, group windows, workspace badge, transparent background). Its last row, **Settings…**, opens the full settings window.
+- **Right-click an icon**: Pin/Unpin, New Window and the app's own actions; for a window, Maximize/Restore, Full screen/Exit full screen, Float/Tile, and when floating Center and Pin on top; Move to monitor (with more than one); Move to scratchpad; then the app and Pin/Unpin; and last, Close window (Close all windows for a group). The menu stays open until you pick a row, click outside it, or move the pointer off it.
+- **Right-click the bar** (an empty part) opens a short menu: Icon alignment, Position, Colors, Start button and Window previews are sections that open a submenu beside them, and the everyday toggles follow (auto-hide, clock, group windows, group by workspace, workspace badge, transparent background). Its last row, **Settings…**, opens the full settings window.
 
 ## Pinning
 
@@ -106,9 +112,15 @@ Right-click any Item and choose **Pin** to keep its App in the Dock whether or n
 
 Pins persist across restarts in the shell config above (the `pins` array on the Dock's entry, in order).
 
+With `workspaceSections` on, a Pin can instead belong to one workspace: `workspacePins` on the same entry maps a workspace's id to its Pins in order (`"workspacePins": { "153": ["thunderbird"] }`; any positive id, and a workspace from an unplugged monitor under the id it had before Omarchy merged it). An App is pinned in one place only, the shelf (`pins`) or one workspace, and turning Sections off keeps every Pin. The Item menu then offers **Pin to workspace N**, **Pin to shelf** and **Unpin from taskbar**.
+
 ## Drag behaviour
+
+Without `workspaceSections`:
 
 - **Drag within the Dock** reorders Items: the Items in between step aside to show where it would land, and the dragged one stops at the first or last slot. The dropped position becomes Placed: a Placed Pin keeps that position permanently; a Placed Window Item keeps it only until that Window closes, after which the Item falls back to Launch Order.
 - Dragging one Window of a pinned App (when it has more than one open) moves only that Window; its siblings stay in the Pin's slot.
 - **Drag an Item out of the Dock** (release outside its bounds): if the Item's App is pinned, this unpins it — the Windows remain as ordinary Window Items. If the Item is an unpinned Window Item, it snaps back to where it was.
 - The Dock stays Revealed for the whole of a drag and starts its hide timer only after the drop.
+
+With `workspaceSections` on there is no Placed position: a drop pins the app to the Section (moving its windows there) or to the shelf it lands in, and dragging a workspace's number reorders the workspaces. See [SPEC.md, "Workspace Sections"](SPEC.md#workspace-sections).

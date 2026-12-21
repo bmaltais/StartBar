@@ -44,6 +44,8 @@
 //   { type: "commit" }            keep it: drop the saved state
 //   { type: "focus", id, warp }   focus the Window picked
 
+.import "DockModel.js" as DockModel
+
 function initial() {
   return { hovered: null, shown: null, peekTarget: null, peekedId: "", peeking: false, menuOpen: false };
 }
@@ -159,21 +161,17 @@ function transition(state, event, ctx) {
 
 // --- What is live -----------------------------------------------------------
 
-function windowsOf(item) {
-  return item.windows || [item.window];
-}
-
 // The shown Item as the Dock has it now, matched by Window id since a Group
 // Item's key changes as Windows come and go, so a Window closed from the
 // Preview drops out of it at once and the Preview closes with the last one.
 function liveItem(shown, items) {
   if (!shown) return null;
   var ids = {};
-  var shownWindows = windowsOf(shown);
+  var shownWindows = DockModel.windowsOf(shown);
   for (var i = 0; i < shownWindows.length; i++) ids[shownWindows[i].id] = true;
   for (var j = 0; j < items.length; j++) {
     if (items[j].kind !== "window") continue;
-    var windows = windowsOf(items[j]);
+    var windows = DockModel.windowsOf(items[j]);
     for (var k = 0; k < windows.length; k++) if (ids[windows[k].id]) return items[j];
   }
   return null;

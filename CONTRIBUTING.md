@@ -41,19 +41,29 @@ The rules live in pure JavaScript modules with no Quickshell imports, so they ru
 
 | Module | What it decides |
 | --- | --- |
-| `DockModel.js` | Which Items the Dock shows and in what order: Launch Order, Pins, Placed. It also takes Hyprland's toplevels to Items (`refreshItems`: Launch Order ranks, Windows held back until they have a class, App lookup, what changed) and decides where a drop is stored (`dropPlaced`: a Pin's position for settings, a Window's or Group's in memory). Tests give it plain objects shaped like the toplevels |
+| `DockModel.js` | Which Items the Dock shows and in what order: Launch Order, Pins, Placed; what an Item stands for (`windowsOf`, `nextWindow`, `appIdOf`). It also takes Hyprland's toplevels to Items (`refreshItems`: Launch Order ranks, Windows held back until they have a class, App lookup, what changed) and decides where a drop is stored (`dropPlaced`: a Pin's position for settings, a Window's or Group's in memory). Tests give it plain objects shaped like the toplevels |
 | `DockConfig.js` | Settings: defaults, the effective view of the config entry, and every change to it |
+| `DockSections.js` | Workspace Sections (`workspaceSections`): `buildSections` (one Dock's Sections: the shelf, a monitor's workspaces labelled by slot, the scratchpad), `rows` (the Rows to draw, folded or open), where a Pin lives (`placePin`, `rotatePins`, `pinKeyOf`, `classicPins`) and the parse of Omarchy's `monitors/workspaces` and `workspaces-merged` files. It `.import`s `DockModel.js` |
+| `DockWorkspaceOrder.js` | Reordering workspaces by dragging a Section's label: the path a drop renumbers (`reorderPath`), when to refuse it (`refusal`, from `factsOf`: special, another monitor, a minimized Window, a guest), the one `hyprctl repl` Lua chunk that renumbers through a spare id and undoes itself on failure (`reorderScript`), and the rewrite of Omarchy's `workspace-layouts/<id>.lua` files (`layoutMoves`, `layoutScript`). It `.import`s `DockSections.js` and `HyprlandScript.js` |
+| `DockSectionsFeed.js` | What a Dock panel feeds into `DockSections.js` and gets back: Omarchy's and Show desktop's file paths, a Window's origin when hidden (`origins`), the Rows of classic mode and of Sections (`classicRows`, `sectionRows`), `describe` (Rows by key, each Row's slot for `DockGeometry` and its place by key, the Items drawn), `transitionRows` (the Rows to measure while a Section opens or folds) and `signature` (when what a Dock draws changed). It `.import`s `DockSections.js` |
+| `DockFold.js` | When a Dock's folded Sections open and fold again (`transition`): the dwell (450 ms, after a 3 px move) that opens the hovered stack, the spring (400 ms) that opens the folded Section a dragged Item rests on, the leave (350 ms) that folds every opened one, the Section that was active staying open after a switch, the hold of the opened Section's start (released when everything has folded), and the open and fade times |
+| `DockSectionActions.js` | What a click and the Item menu do in a Section: `itemClick` (focus, step to the next Window, or launch, switching to the Section's workspace first: `launchTarget`), `exempt` and `takeExemption` (a launch's App keeps its first Window where it opens), `labelClick` (go to the workspace, start its Pins when nothing runs there), `switchWorkspace` and `pinRows` (the pin rows of the Item menu: Pin to workspace N, Pin to shelf, Unpin) |
+| `DockSectionDrag.js` | What a drop does in Sections mode: the Section (or the shelf) and Pin index a slot lands in (`dropTarget`, read from the order with the dragged row taken out; a folded Section takes it at the end of its Pins), the folded Section a ghost rests on (`springTarget`), the `pinAppTo` write and the Windows to move (`plan`: none for a drop that changes nothing, a shelf Pin or a drop on the shelf; the Window only for an Item with no desktop entry), and the 2 s route table that stops a lagging snapshot moving a Window twice (`planMoves`). It `.import`s `DockModel.js`, `DockSections.js` and `HyprlandScript.js` |
+| `DockLabelDrag.js` | Dragging a Section's label to reorder workspaces: which rows lift with it and where the Sections it passes step aside (`begin`, `move`, `shiftOf`: only the numbered Sections of its Omarchy block that the Dock shows are places, and a pointer off them, across the bar or over the shelf cancels), and what the release asks for (`drop`: the `reorderPath`, or none). It `.import`s `DockWorkspaceOrder.js` |
+| `DockReorderFlow.js` | The steps from a label's drop to the Dock drawing the new order (`transition`): read the facts (`factsCommand`, `parseFacts`), refuse or run `reorderScript`, and only on `ok` rotate the Pins, run `layoutScript` and tell Omarchy's bar (`refreshCommand`); the Dock's rows are held (`busy`) until it is idle, and a guard frees them whatever happens. It `.import`s `DockWorkspaceOrder.js` and `HyprlandScript.js` |
 | `DockBarMenu.js` | The Bar menu: its rows (`barMenuRows`, each with the `setSettings` patch it writes) and the labels that size it and its submenu |
+| `DockSettingsSchema.js` | The settings window's pages and fields (`settingsSchema`: groups of fields with their type, range and `enabledWhen`); `DockConfig.settingsSchema` is the same function |
 | `DockSettingsWindow.js` | The settings window's search over `settingsSchema` and whether a field is enabled |
-| `DockInteraction.js` | Reveal and hide (one hold per holder: strip, dock, menus, Start menu, drag), and where a dragged Item lands |
-| `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots). The QML binds to these instead of choosing per edge |
+| `DockInteraction.js` | Reveal and hide (one hold per holder: strip, dock, menus, Start menu, drag), and where a dragged Item lands (`dragMove`, `slotShift`, `clampGhostX`, `landingStart`: all from the rows' slot offsets, not `index * step`; `dragRebase` when the rows change under a drag) |
+| `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots; `slotLength`, `labelLead` and `slotOffsets`: the length of each row (Item, label with its gap from the Section before, stack, split) along the bar and where it starts, which fit and drag both use; `fitsAt`, `rowBounds` and `holdOrigin`: whether rows fit at an icon size, and where the row's origin goes to keep an opening Section's start under the pointer). The QML binds to these instead of choosing per edge |
 | `DockPlacement.js` | Where popups stand for the Dock's edge: a Preview and the Item menu beside their Item, the Bar menu beside the bar, its submenu, the Start menu (`beside`, `barTarget`, `submenu`, `startMenu`, `slide`) |
 | `HyprlandScript.js` | What every Hyprland command is built from: the address check (`normalizedAddress`), the argv shape (`argv`), the cursor:no_warps guard (`NO_WARPS`, `WARPS_BACK`) and `unsetFullscreen`. The `Dock*.js` command modules `.import` it |
-| `DockHyprland.js` | How to ask Hyprland for each thing the Dock wants: focus, raise, close, Window-state rows, Peek. Returns the command; tests run `bash -n` over every script |
+| `DockHyprland.js` | How to ask Hyprland for each thing the Dock wants: focus, raise, close, move to a workspace (`moveWindows`), Window-state rows, Peek. Returns the command; tests run `bash -n` over every script |
 | `HiddenWindows.js` | Windows hidden on a special workspace, and how they come back: the workspace names (`kind`, `isSpecial`), Show desktop's state file (its path, columns, the `place` and `restore` shell functions) shared by `DockShowDesktop.js` and the click path in `DockHyprland.js`. Modules `.import` it; `test/qmlimport.js` lets Node load such files |
 | `DockShowDesktop.js` | Show desktop: the one toggle command that moves every Window to a hidden special workspace and, on the next press, puts back the ones it moved |
 | `DockMonitors.js` | Move to monitor: the command that sends a Window to the workspace a monitor is showing (Omarchy's workspace modes then float or tile it), which monitor a Window is on, and the scaled map of the monitors that `MonitorPicker.qml` draws |
 | `DockSnap.js` | How snap layouts are applied to Hyprland: snap a floating Window to a zone (filling the others if asked), maximize, reshape two or three tiles, swap tiles. Returns the command, like `DockHyprland.js` |
+| `CommandKeys.js` | The Command keys (`super+z`, `ctrl+u`): the four keys StartBar binds itself, their settings and defaults, and `reconcile`, which turns `hyprctl -j binds` plus the settings into the binds to add, the ones to drop and the keys that are taken; `Service.qml` runs the result |
 | `SnapKeys.js` | The Super+Z picker's key chords ("f", "up", "ctrl+m"): the chord a key event makes, a stored chord in canonical form, and its label; `KeyField.qml` records one in the settings window |
 | `DockIcons.js` | Finding an App's icon file when Qt's lookup has missed: the command that searches the icon directories, which file is best, and when to search again |
 | `IconResolver.qml` | The QML side of `DockIcons.js`, one instance shared by the Dock and the Start menu: `source(name)` is Qt's icon path, else a found file, else "" while it searches |
@@ -85,8 +95,12 @@ It is one long file. Search for these names:
 | `applySnap`, `snapPopup`, `activeAsk` | Snap layouts: run what `SnapLayouts.plan` decides; the Super+Z card and the query for the active Window it opens for |
 | `barMenu` | The Bar menu |
 | `dockState` | Holds what `DockModel.refreshItems` returns and calls it on every Hyprland event; `placeItem` stores a drop through `DockModel.dropPlaced` |
-| `dockRow` | The Items, drag and drop |
+| `rowFeed`, `reorder` | Each panel's Rows (`DockRows.qml`) and the workspace reorder a label drop starts (`ReorderRunner.qml`) |
+| `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
+| `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
+
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 
@@ -113,7 +127,7 @@ Pull requests run the devkit's `check` on GitHub (its shell, rules and `npm test
 
 ### Trying a change: the test session
 
-`Service.qml` (the Dock, the menus, the settings window) and `StartMenuView.qml` (the Start menu's view) draw what the modules decide. They depend on Quickshell and Hyprland, so try a change in the test session, a second Hyprland and Omarchy shell running this checkout that your mouse and keyboard cannot reach, with a home of its own and a guard that refuses the Start menu's Shut down, Restart, Sleep, Sign out and Lock. Nothing of yours is restarted, moved or changed. [docs/testing.md](docs/testing.md) is the guide; in short:
+`Service.qml` (the Dock, the menus, the settings window) and `StartMenuView.qml` (the Start menu's view) draw what the modules decide. They depend on Quickshell and Hyprland, so try a change in the test session, a second Hyprland and Omarchy shell running this checkout that your mouse and keyboard cannot reach, with a home of its own and a guard that refuses the Start menu's Shut down, Restart, Sign out and Lock. Nothing of yours is restarted, moved or changed. [docs/testing.md](docs/testing.md) is the guide; in short:
 
 ```sh
 scripts/dev up                  # the session, and a view-only window of it on your screen
@@ -131,12 +145,12 @@ To see a change on your own shell, `scripts/reload` restarts it with this checko
 
 ### Retaking screenshots and animations
 
-The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif` and `settings-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
+The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif`, `settings-clip.avif`, `snap-layouts-clip.avif`, `super-z-clip.avif`, `show-desktop-clip.avif` and `focus-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `sections.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
 
 ```sh
 scripts/hero.sh --install       # the tour at the top of the README (about three minutes)
-scripts/clips.sh                # the five clips, installed (or: scripts/clips.sh start-menu settings)
-scripts/screenshots.sh --install   # the stills (--only NAME,NAME takes some)
+scripts/clips.sh                # the ten clips, installed (or: scripts/clips.sh start-menu settings)
+scripts/screenshots.sh --install   # the stills (--only NAME,NAME takes some; `sections` is the Dock grouped by workspace)
 scripts/make-preview.sh         # preview.png at the repo root, the marketplace's picture: rerun it after retaking a still it uses
 ```
 
@@ -159,7 +173,7 @@ Walk through this after any change to the QML, on a two-monitor Omarchy machine.
 
 - [x] The Dock is a full-width bar along the bottom of the monitor with the Start button, the Items and, with `showClock`, a clock.
 - [x] `"alignment": "left"` moves the Start button and Items to the left; `center` centres them.
-- [ ] Every monitor's Dock shows the same Items, in the same order.
+- [ ] With `workspaceSections` off, every monitor's Dock shows the same Items, in the same order.
 - [ ] One Window Item exists per open Window, across every workspace and monitor, including special workspaces.
 - [ ] A Window whose App can't be resolved shows a Letter Tile (first letter of the window class).
 - [ ] Icons shrink as Items are added, keeping every Item on screen.
@@ -222,6 +236,21 @@ These need `"autoHide": true`. With it off the Dock is always visible.
 - [ ] Dragging a pinned Item out of the Dock unpins its App; dragging an unpinned Window Item out snaps it back.
 - [ ] Pinning an App and then placing it straight away keeps both changes.
 
+### Workspace Sections
+
+These need `"workspaceSections": true`.
+
+- [ ] Each monitor's Dock shows the shelf, then the Sections of its own workspaces, numbered as Omarchy's bar numbers them; scratchpad Windows share a trailing `S`.
+- [ ] Workspaces not shown fold into stacks; resting on one opens it without moving its start, and it folds after the pointer leaves the Dock.
+- [ ] A label click goes to its workspace, and on an empty one starts its Pins.
+- [ ] "Pin to workspace N" and "Pin to shelf" move the Pin; dragging an Item onto a Section pins it there and moves its Windows.
+- [ ] Dragging a label reorders the workspaces with their Windows and Pins; a refused one says why.
+
+### Command keys
+
+- [ ] Super+D shows the desktop and, with `snapLayouts` on, Super+Z opens the picker; both still work after a Hyprland reload.
+- [ ] On the Keyboard page a new key takes effect at once, and a key bound elsewhere says "Taken by ..." and is left alone.
+
 ### Start menu
 
 - [x] `omarchy-shell io.github.bmaltais.startbar startMenu` opens and closes the menu on the focused monitor, above the Start button (centred with centred icons).
@@ -236,7 +265,7 @@ These need `"autoHide": true`. With it off the Dock is always visible.
 - [ ] Right-click an App: Pin to / Unpin from Start and Dock leave the menu open; Open launches it.
 - [ ] Dragging a Start Pin works like the Dock's drag (shrinks on press, bigger when lifted, the tiles in between step aside, stops at the first and last pin), across rows too; the order survives a restart; a plain click still launches; dropping well outside the grid changes nothing.
 - [ ] Places opens Home, Documents and Downloads in the file manager.
-- [ ] The footer shows the account name and a `~/.face` picture in a circle; it offers Lock and Sign out, and the power button Sleep, Restart and Shut down (try Lock first).
+- [ ] The footer shows the account name and a `~/.face` picture in a circle; it offers Lock and Sign out, and the power button Restart and Shut down (try Lock first).
 - [ ] Keyboard focus returns to the previous window when the menu closes.
 - [ ] With a `startCommand` other than `builtin`, the Start button and the command run it and never open the menu.
 

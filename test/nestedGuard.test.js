@@ -1,5 +1,5 @@
 // The test session and the tour recorder (scripts/devkit/lib/session.sh, the shared devkit's) run the plugin in a second desktop that shares this user's systemd,
-// login session and system bus, so a click on the Start menu's Shut down, Restart, Sleep, Sign out or Lock would act on the real
+// login session and system bus, so a click on the Start menu's Shut down, Restart, Sign out or Lock would act on the real
 // machine. The guard in front of the session's PATH refuses those commands. These tests build the guard in a throwaway folder and
 // check it refuses them and writes down what it refused. systemctl and loginctl are replaced by stand-ins that only say they were
 // reached, so a fault in the guard fails a test instead of reaching the machine.
@@ -64,7 +64,7 @@ t("the guard refuses every power command the Start menu can run, and writes down
     const commands = ["user", "power"]
       .flatMap((kind) => StartMenuActions.overlayRows({ kind }, {}))
       .map((row) => row.action.command);
-    assert.ok(commands.length >= 5, "the Start menu offers Lock, Sign out, Sleep, Restart and Shut down");
+    assert.ok(commands.length >= 4, "the Start menu offers Lock, Sign out, Restart and Shut down");
     for (const command of commands) {
       // Run as the Start menu runs it: through a login shell, with the guard first on PATH.
       const result = spawnSync("bash", ["-lc", command], {

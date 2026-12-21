@@ -150,6 +150,32 @@ test("resolveApp: the class itself first, then the Chromium alias, else null", (
   assert.equal(DockModel.resolveApp(undefined, lookup), null);
 });
 
+// StartAppImage's entry for an AppImage: its id is not the Window class and it
+// may carry no StartupWMClass, so heuristicLookup finds nothing.
+const fugue = { id: "startappimage-fugue", name: "Fugue" };
+
+test("resolveApp: failing the lookup, the one App whose Name is the class", () => {
+  assert.equal(DockModel.resolveApp("fugue", lookup, [{ id: "other", name: "Other" }, fugue]), fugue);
+  assert.equal(DockModel.resolveApp("FUGUE", lookup, [fugue]), fugue);
+  assert.equal(DockModel.resolveApp("fugue", lookup, [{ id: "fugue-tools", name: "Fugue Tools" }]), null);
+});
+
+test("resolveApp: the lookup wins over a Name, and two Apps of one Name match nothing", () => {
+  const impostor = { id: "impostor", name: "Firefox" };
+  assert.equal(DockModel.resolveApp("firefox", lookup, [impostor]).id, "firefox");
+  assert.equal(DockModel.resolveApp("fugue", lookup, [fugue, { id: "fugue-git", name: "fugue" }]), null);
+});
+
+test("a Window matched by Name gets its App instead of a Letter Tile", () => {
+  const result = DockModel.refreshItems(
+    DockModel.newItemsState(),
+    input([withClass("0xa", "fugue")], { apps: [fugue] }),
+  );
+  assert.equal(result.items[0].app, fugue);
+  assert.equal(result.items[0].letter, null);
+  assert.equal(result.items[0].pinnable, true);
+});
+
 test("a long class or title is clipped on the way in", () => {
   const long = "x".repeat(DockModel.MAX_WINDOW_TEXT + 50);
   const result = DockModel.refreshItems(

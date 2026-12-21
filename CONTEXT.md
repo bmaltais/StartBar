@@ -9,7 +9,7 @@ The plugin's name, as users see it. It is not a part of the plugin: the panel is
 _Avoid_: using StartBar for the panel or the Start menu
 
 **Dock**:
-The bar along an edge of a monitor (the bottom, or with `position` the top, left or right) that holds Items, with a Start button at its start (the left end, or the top of the column on a side edge) and an optional clock at its end. On the bottom and top it is full-width. Every monitor gets its own Dock, and each Dock shows the same Items. It is always visible unless auto-hide is on, when it is Hidden or Revealed. Users know it as the taskbar.
+The bar along an edge of a monitor (the bottom, or with `position` the top, left or right) that holds Items, with a Start button at its start (the left end, or the top of the column on a side edge) and an optional clock at its end. On the bottom and top it is full-width. Every monitor gets its own Dock, and each Dock shows the same Items (with `workspaceSections` on, each shows the Sections of its own monitor). It is always visible unless auto-hide is on, when it is Hidden or Revealed. Users know it as the taskbar.
 _Avoid_: panel; a bare "bar" where it could be read as the Omarchy bar at the top of the screen
 
 **Item**:
@@ -36,6 +36,18 @@ _Avoid_: application, program, class
 An App the user has chosen to keep in the Dock whether or not it currently has any Windows. A Pin holds a slot: while its App has Windows, their Window Items occupy that slot; when the last one closes, the Pin itself is shown and clicking it launches the App. A Pin is removed by Unpin in the Item's menu or by dragging the Item out of the Dock.
 _Avoid_: favourite, shortcut, bookmark, dock entry; "pin" alone for a Start Pin
 
+**Section**:
+With `workspaceSections` on, the part of a Dock that belongs to one workspace of that Dock's monitor: its workspace label, the workspace's Pins, then the Windows running there. Each Dock draws its own monitor's Sections, so Docks no longer show the same Items. Also the scratchpad's one trailing Section.
+_Avoid_: group (a Group Item is one App's Windows), workspace bar, tab
+
+**Shelf**:
+The Pins that belong to no workspace (`pins`), drawn first in every Dock and shown the same on each monitor. A shelf Pin's Windows appear in their own workspace's Section. An App is pinned to the shelf or to one workspace, never both.
+_Avoid_: favourites, dock section, pinned area
+
+**Workspace label**:
+The number at the start of a Section: the workspace's slot in the monitor's Omarchy block (10 is drawn 0), or its name when there is no block. Clicking it goes to the workspace and, when nothing runs there, starts every Pin of it. Dragging it lifts the whole Section and reorders the workspaces (their ids, Windows, Pins and saved layout modes move together).
+_Avoid_: badge (the workspace badge is on an Item), tab, header
+
 **Active Window**:
 The Window that currently has keyboard focus. Its Window Item is highlighted.
 _Avoid_: focused window, current window
@@ -53,7 +65,7 @@ The order in which Windows appeared, except that a new Window joins the Window I
 _Avoid_: creation order, open order, z-order
 
 **Placed**:
-An Item the user has dragged to a position of their choosing. A Placed Pin keeps its position permanently; a Placed Window Item keeps it until the Window closes, and a Placed Group Item until the App's last Window closes.
+An Item the user has dragged to a position of their choosing. A Placed Pin keeps its position permanently; a Placed Window Item keeps it until the Window closes, and a Placed Group Item until the App's last Window closes. With workspace Sections on there is no Placed: a drop pins the App to the Section (or the shelf) it lands in, at that place among its Pins, and the order lives in the Pins.
 _Avoid_: reordered, moved, custom order
 
 **Preview**:
@@ -71,6 +83,10 @@ _Avoid_: thumbnail menu, window menu
 **Bar menu**:
 The menu opened by a right click on the Dock away from any Item. It holds the common settings and the way into the settings window.
 _Avoid_: quick menu, settings menu
+
+**Command key**:
+A key StartBar itself binds to one of its commands (open the snap picker, show the desktop, toggle the Start menu, open settings). It works anywhere on the desktop and is changed or cleared in the settings window. A key already bound by the user always wins over it.
+_Avoid_: shortcut, hotkey, keybinding; "Window key" (that is a key pressed inside the snap picker to act on the Window)
 
 ## Start menu
 

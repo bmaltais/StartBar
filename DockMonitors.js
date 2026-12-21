@@ -20,9 +20,8 @@ function moveToMonitor(address, name) {
   var script = "a=$1; name=$2; "
     + "ws=$(hyprctl -j monitors | jq -r --arg n \"$name\" '.[] | select(.name == $n) | .activeWorkspace.id'); "
     + "[ \"${ws:-0}\" -ge 1 ] 2>/dev/null || exit 0; "
-    + "for o in $(hyprctl -j clients | jq -r --argjson ws \"$ws\" --arg a \"$a\" '.[] | select(.workspace.id == $ws and .fullscreen != 0 and .address != $a) | .address'); do "
-    + Script.unsetFullscreen("window = \\\"address:$o\\\"") + "; done; "
-    + "hyprctl dispatch \"hl.dsp.window.move({ workspace = \\\"$ws\\\", follow = false, window = \\\"address:$a\\\" })\" >/dev/null";
+    + Script.unsetFullscreenOn("$ws", "$a") + "; "
+    + Script.moveToWorkspace("$ws", "$a");
   return Script.argv(script, [normalized, name]);
 }
 

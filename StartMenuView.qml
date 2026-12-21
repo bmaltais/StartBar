@@ -18,12 +18,12 @@
 // itemHovered when the pointer reaches another Item; dismiss when the
 // click-away catcher is pressed. `open` and `hoverMode` are read-only.
 
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
-import qs.Ui
 import "StartMenu.js" as StartMenu
 import "StartMenuApps.js" as StartMenuApps
 import "StartMenuActions.js" as StartMenuActions
@@ -93,7 +93,7 @@ Item {
     allFlat: startMenu.catalog.allFlat,
     letterRows: startMenu.catalog.letterRows,
     startPinIds: startMenu.settings.startPins,
-    dockPinIds: startMenu.settings.pins,
+    dockPinIds: startMenu.settings.allPins,
   })
 
   function send(event) {

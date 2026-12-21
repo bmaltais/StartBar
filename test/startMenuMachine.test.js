@@ -409,9 +409,9 @@ test("the account and power buttons toggle their own overlay and replace an app 
 
 test("the power and account rows name the command each runs, and choosing one closes the menu", () => {
   const power = Actions.overlayRows({ kind: "power" }, ctxFor());
-  assert.deepEqual(power.map((r) => r.label), ["Sleep", "Restart", "Shut down"]);
-  assert.deepEqual(power.map((r) => r.action.command), ["systemctl suspend", "omarchy-system reboot", "omarchy-system shutdown"]);
-  assert.deepEqual(power[2].action, { type: "run", command: "omarchy-system shutdown" });
+  assert.deepEqual(power.map((r) => r.label), ["Restart", "Shut down"]);
+  assert.deepEqual(power.map((r) => r.action.command), ["omarchy-system reboot", "omarchy-system shutdown"]);
+  assert.deepEqual(power[1].action, { type: "run", command: "omarchy-system shutdown" });
   const user = Actions.overlayRows({ kind: "user" }, ctxFor());
   assert.deepEqual(user.map((r) => r.label), ["Lock", "Sign out"]);
   assert.deepEqual(user.map((r) => r.action.command), ["omarchy-system-lock", "omarchy-system logout"]);
@@ -420,7 +420,7 @@ test("the power and account rows name the command each runs, and choosing one cl
   const chosen = feed([{ type: "choose", row: power[0] }], {}, open);
   assert.equal(chosen.state.open, false);
   assert.equal(chosen.state.overlay, null);
-  assert.deepEqual(chosen.effects.slice(-1), [{ type: "run", command: "systemctl suspend" }]);
+  assert.deepEqual(chosen.effects.slice(-1), [{ type: "run", command: "omarchy-system reboot" }]);
 });
 
 test("an app's menu words Pin/Unpin by where it is pinned; choosing a row keeps the menu open", () => {

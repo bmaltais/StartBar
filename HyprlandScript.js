@@ -35,8 +35,25 @@ function unsetFullscreen(target) {
     + target + " })\" >/dev/null; done";
 }
 
+// Take every Window maximized or full screen on workspace `ws` out of that state, except the one at `except`: Hyprland
+// sends all the mouse input of such a workspace to that Window, so a Window moved there would show on top but could
+// not be clicked or hovered into focus. `ws` and `except` are shell text (`$ws`, `$a`); `except` may be "".
+function unsetFullscreenOn(ws, except) {
+  return "for o in $(hyprctl -j clients | jq -r --argjson ws \"" + ws + "\" --arg a \"" + except
+    + "\" '.[] | select(.workspace.id == $ws and .fullscreen != 0 and .address != $a) | .address'); do "
+    + unsetFullscreen("window = \\\"address:$o\\\"") + "; done";
+}
+
+// Move the Window at `address` to workspace `ws` without following it. Both are shell text (`$ws`, `$a`), so the
+// values stay arguments and never get into the script.
+function moveToWorkspace(ws, address) {
+  return "hyprctl dispatch \"hl.dsp.window.move({ workspace = \\\"" + ws + "\\\", follow = false, window = \\\"address:" + address
+    + "\\\" })\" >/dev/null";
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     normalizedAddress: normalizedAddress, argv: argv, NO_WARPS: NO_WARPS, WARPS_BACK: WARPS_BACK, unsetFullscreen: unsetFullscreen,
+    unsetFullscreenOn: unsetFullscreenOn, moveToWorkspace: moveToWorkspace,
   };
 }

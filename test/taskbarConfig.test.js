@@ -46,6 +46,8 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     previewSlide: true,
     showWorkspaceBadge: false,
     groupWindows: true,
+    workspaceSections: false,
+    foldSections: true,
     startHoverOpen: false,
     hideOmarchyDock: true,
     focusFollowsMouse: false,
@@ -64,6 +66,10 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     snapKeyMoveUp: "k",
     snapKeyMoveRight: "l",
     snapKeyClose: "",
+    keySnapPicker: "super+z",
+    keyShowDesktop: "super+d",
+    keyStartMenu: "",
+    keySettings: "",
   });
 });
 
@@ -197,6 +203,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
   assert.deepEqual(patch("Show window on hover"), { previewPeek: false });
   assert.deepEqual(patch("Workspace badge"), { showWorkspaceBadge: true });
   assert.deepEqual(patch("Group windows of one app"), { groupWindows: false });
+  assert.deepEqual(patch("Group by workspace"), { workspaceSections: true });
   assert.deepEqual(patch("Open on hover"), { startHoverOpen: true });
   assert.deepEqual(patch("Transparent background"), { transparent: true });
   assert.deepEqual(patch("Show Start button"), { showStart: false });
@@ -205,7 +212,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
 
 test("the top level is short: sections and the everyday toggles, then Settings", () => {
   const rows = barMenuRows(effectiveTaskbar({}));
-  assert.ok(rows.length <= 11, `${rows.length} top-level rows`);
+  assert.ok(rows.length <= 12, `${rows.length} top-level rows`);
   assert.deepEqual(rows.filter((r) => r.children).map((r) => r.label), ["Icon alignment", "Position", "Colors", "Start button", "Window previews"]);
   assert.equal(rows.some((r) => /Omarchy's dock/.test(r.label)), false);
 });
@@ -280,4 +287,19 @@ test("edgeSpacing is 12, may be zero, and a bad value falls back", () => {
   assert.equal(effectiveTaskbar({ edgeSpacing: 20 }).edgeSpacing, 20);
   assert.equal(effectiveTaskbar({ edgeSpacing: -3 }).edgeSpacing, 12);
   assert.equal(effectiveTaskbar({ edgeSpacing: "wide" }).edgeSpacing, 12);
+});
+
+test("Command keys: absent is the default, empty is unbound, junk is the default", () => {
+  const bar = effectiveView({ keySnapPicker: "", keyShowDesktop: "Ctrl+U", keyStartMenu: "u", keySettings: "super+shift+s" }).taskbar;
+  assert.equal(bar.keySnapPicker, "");
+  assert.equal(bar.keyShowDesktop, "ctrl+u");
+  assert.equal(bar.keyStartMenu, "");
+  assert.equal(bar.keySettings, "super+shift+s");
+});
+
+test("workspaceSections is off and foldSections on by default, and a non-boolean falls back", () => {
+  assert.equal(effectiveTaskbar({}).workspaceSections, false);
+  assert.equal(effectiveTaskbar({}).foldSections, true);
+  assert.equal(effectiveTaskbar({ workspaceSections: true, foldSections: false }).foldSections, false);
+  assert.equal(effectiveTaskbar({ workspaceSections: "yes" }).workspaceSections, false);
 });

@@ -3,7 +3,7 @@
 #
 #   scripts/screenshots.sh [--only NAME,NAME] [--install] [--out DIR]
 #
-#   --only      just these: taskbar, start-menu, start-menu-light, start-menu-dark, search, settings, settings-windows,
+#   --only      just these: taskbar, sections, start-menu, start-menu-light, start-menu-dark, search, settings, settings-windows,
 #               settings-search, right-click, right-click-submenu, pin-menu, window-menu, preview
 #   --install   copy the results over screenshots/ (default: leave them in --out for a look, and print what each would replace)
 #   --out DIR   where the images go (default: a new directory under $TMPDIR or /tmp)
@@ -72,8 +72,8 @@ inside() { ( eval "$("$DEV" env)"; "$@" ); }
 
 # The Dock as the README shows it, with windows to fill it.
 "$DEV" set "$TOUR_PLUGIN_ENTRY" >/dev/null
-inside pose org.gnome.Nautilus "Documents" 2a3550 2
-inside pose org.gnome.Nautilus "Downloads" 3d3a52 3
+inside pose folio "Documents" 2a3550 2
+inside pose folio "Downloads" 3d3a52 3
 inside pose com.mitchellh.ghostty "Terminal" 1f3b2d 4
 inside pose btop "btop" 4a2f3a 5
 inside settle_focus
@@ -125,6 +125,22 @@ if wanted taskbar; then
   top=$(shell_layout | jq -r '[.items[].y] | min // 0')
   magick "$tmp/t.png" -crop "790x$((mh - top + margin))+0+$((top - margin))" +repage "$tmp/taskbar.png"
   keep "$tmp/taskbar.png" taskbar
+fi
+
+# Workspace Sections: the same Dock grouped by workspace (workspaceSections), cropped like the taskbar to the width its rows take.
+if wanted sections; then
+  # One shelf Pin, two workspace Pins, and workspace 2 shown, so its Section is open and the others are folded.
+  "$DEV" set '{"workspaceSections":true,"pins":["com.mitchellh.ghostty"],"workspacePins":{"2":["microsoft-edge"],"4":["com.microsoft.VSCode"]}}' >/dev/null
+  inside hyprctl dispatch 'hl.dsp.focus({ workspace = "2" })' >/dev/null
+  sleep 1.5
+  park
+  full "$tmp/sec.png"
+  top=$(shell_layout | jq -r '[.items[].y] | min // 0')
+  right=$(shell_layout | jq -r '[.items[] | .x + .width] | max // 0')
+  magick "$tmp/sec.png" -crop "$((right + 2 * margin))x$((mh - top + margin))+0+$((top - margin))" +repage "$tmp/sections.png"
+  keep "$tmp/sections.png" sections
+  inside hyprctl dispatch 'hl.dsp.focus({ workspace = "1" })' >/dev/null
+  "$DEV" set "$readme_state" >/dev/null
 fi
 
 # Start menu in each colour scheme: theme is start-menu.png (and search.png).
@@ -274,7 +290,7 @@ fi
 # Preview and the Dock under it.
 if wanted preview; then
   park
-  if item=$(wait_for '.items[] | select(.appId == "org.gnome.Nautilus") | [.x, .y, .width, .height] | @tsv'); then
+  if item=$(wait_for '.items[] | select(.appId == "folio") | [.x, .y, .width, .height] | @tsv'); then
     read -r x y w h <<<"$item"
     # From the Dock's edge first: jumping straight onto an Item can lose the hover.
     at $((mw / 2)) $((mh - 2)); sleep 0.5

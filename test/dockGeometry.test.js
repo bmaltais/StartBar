@@ -130,7 +130,7 @@ function fit(position, count, extra) {
   const column = position === "left" || position === "right";
   return G.iconSize(Object.assign({
     position, panelWidth: 1920, panelHeight: 1054, barHeight: 50, iconSize: 48, pad: 16, spacing: 2,
-    edgePad: 12, count, start: { size: 42 }, clock: { visible: false, width: 0, height: 0 },
+    edgePad: 12, rows: G.itemRows(count), start: { size: 42 }, clock: { visible: false, width: 0, height: 0 },
   }, extra));
 }
 
@@ -168,4 +168,165 @@ test("where the dots stand in a slot, for a row of three and a column of one", (
   assert.deepEqual(G.dots("top", 46, { y: 5, height: 30 }, { width: 18, height: 3 }, 2), { x: 14, y: 0 });
   assert.deepEqual(G.dots("left", 46, { y: 4, height: 30 }, { width: 3, height: 6 }, 2), { x: 2, y: 16 });
   assert.deepEqual(G.dots("right", 46, { y: 4, height: 30 }, { width: 3, height: 6 }, 2), { x: 41, y: 16 });
+});
+
+// --- Slots of different lengths ---------------------------------------------
+
+const stack = (count) => ({ key: "s" + count, kind: "stack", count });
+const label = (count) => ({ key: "l" + count, kind: "label", count });
+const item = (key) => ({ key, kind: "item", count: 1 });
+const split = { key: "split", kind: "split", count: 1 };
+
+test("an Item's slot is its icon plus what it takes beside it, as the uniform row had", () => {
+  assert.equal(G.slotLength(item("a"), 30, 16), 46);
+  assert.equal(G.slotLength(item("a"), 30, 8, true), 38);
+  assert.equal(G.slotExtra(G.edge("bottom"), 16), 16);
+  assert.equal(G.slotExtra(G.edge("left"), 16), 8);
+});
+
+test("a stack is Spacedock's: a small icon plus an offset for each icon after the first", () => {
+  // small = round(30 * 0.82) = 25, step = round(25 * 0.42) = 11
+  assert.equal(G.slotLength(stack(1), 30, 16), 25);
+  assert.equal(G.slotLength(stack(2), 30, 16), 36);
+  assert.equal(G.slotLength(stack(3), 30, 16), 47);
+  assert.equal(G.slotLength(stack(9), 30, 16), 47, "a stack shows at most three icons");
+  assert.equal(G.slotLength(stack(3), 30, 8, true), 47, "along a column too");
+});
+
+test("a label fits 1-3 digits and a split is a thin divider", () => {
+  // 8 px of room plus round(30 * 0.3) = 9 px a character
+  assert.deepEqual([1, 2, 3].map((n) => G.slotLength(label(n), 30, 16)), [17, 26, 35]);
+  assert.equal(G.slotLength(label(0), 30, 16), 17, "an empty label still takes one character");
+  // in a column the digits stand side by side: one line of text, 8 + round(30 * 0.5)
+  assert.deepEqual([1, 3].map((n) => G.slotLength(label(n), 30, 8, true)), [23, 23]);
+  assert.equal(G.slotLength(split, 30, 16), 9);
+  assert.equal(G.slotLength(split, 48, 16), 9);
+});
+
+test("a label after another Section starts with a gap of three quarters of an icon, along a row or a column", () => {
+  const next = (count) => Object.assign(label(count), { gap: true });
+  assert.equal(G.labelLead(next(1), 30), 23);
+  assert.equal(G.labelLead(label(1), 30), 0, "the first label has no one to be set apart from");
+  assert.equal(G.slotLength(next(1), 30, 16), 17 + 23);
+  assert.equal(G.slotLength(next(1), 30, 8, true), 23 + 23);
+  assert.equal(G.slotLength(Object.assign(item("a"), { gap: true }), 30, 16), 46, "only a label has one");
+  const rows = [item("a"), next(1), item("b")];
+  assert.deepEqual(G.slotOffsets(rows, 30, 16, 2), [
+    { start: 0, length: 46 }, { start: 48, length: 40 }, { start: 90, length: 46 },
+  ]);
+  const fit = (gap) => G.iconSize({ position: "bottom", panelWidth: 160, panelHeight: 80, barHeight: 80, iconSize: 48, pad: 16, spacing: 2, edgePad: 0, start: { size: 0 }, clock: { visible: false, width: 0, height: 0 }, rows: [item("a"), gap ? next(1) : label(1), item("b")] });
+  assert.equal(fit(false), 48);
+  assert.ok(fit(true) < 48, "the fit counts the gap");
+});
+
+test("slotOffsets lays the rows end to end with the spacing between", () => {
+  const rows = [label(1), stack(3), item("a"), split, item("b")];
+  assert.deepEqual(G.slotOffsets(rows, 30, 16, 2), [
+    { start: 0, length: 17 },
+    { start: 19, length: 47 },
+    { start: 68, length: 46 },
+    { start: 116, length: 9 },
+    { start: 127, length: 46 },
+  ]);
+  assert.deepEqual(G.slotOffsets([], 30, 16, 2), []);
+});
+
+test("a uniform row's offsets are index * step, as before", () => {
+  const offsets = G.slotOffsets(G.itemRows(5), 30, 16, 2);
+  offsets.forEach((o, i) => assert.deepEqual(o, { start: i * 48, length: 46 }));
+});
+
+test("with only Items the fit is what counting them gave", () => {
+  // the formula before rows: natural fit, else floor(available / count) - extra, never under 16
+  const before = (position, count, extra) => {
+    const o = Object.assign({
+      position, panelWidth: 1920, panelHeight: 1054, barHeight: 50, iconSize: 48, pad: 16, spacing: 2,
+      edgePad: 12, start: { size: 42 }, clock: { visible: true, width: 60, height: 30 },
+    }, extra);
+    const e = G.edge(position);
+    const base = Math.max(16, Math.min(o.iconSize, o.barHeight - 20));
+    if (count <= 0) return base;
+    const reserve = (o.start.size + 4) + (e.vertical ? o.clock.height + 16 : o.clock.width + 32);
+    const maxLength = Math.max(0, (e.vertical ? o.panelHeight : o.panelWidth) - o.edgePad * 2 - 2 * reserve);
+    const available = Math.max(0, maxLength - o.spacing * Math.max(0, count - 1));
+    const slotExtra = e.vertical ? 8 : o.pad;
+    return (base + slotExtra) * count <= available ? base : Math.max(16, Math.floor(available / count) - slotExtra);
+  };
+  for (const position of G.POSITIONS) {
+    for (const barHeight of [24, 50, 90]) {
+      for (const panelWidth of [300, 1920]) {
+        for (let count = 0; count <= 60; count++) {
+          const extra = { barHeight, panelWidth, panelHeight: panelWidth === 300 ? 500 : 1054, clock: { visible: true, width: 60, height: 30 } };
+          assert.equal(fit(position, count, extra), before(position, count, extra), `${position} ${barHeight} ${panelWidth} x${count}`);
+        }
+      }
+    }
+  }
+});
+
+test("a row of a label, a stack and Items fits: the largest icon whose row is inside the bar", () => {
+  const rows = [label(2), stack(3), item("a"), item("b"), split, label(1), stack(2), item("c"), item("d"), item("e")];
+  const length = (icon) => {
+    const offsets = G.slotOffsets(rows, icon, 16, 2);
+    return offsets[offsets.length - 1].start + offsets[offsets.length - 1].length;
+  };
+  assert.equal(fit("bottom", 0, { rows }), 30, "plenty of room: the bar's own size");
+  for (const panelWidth of [380, 420, 460, 490]) {
+    const icon = fit("bottom", 0, { rows, panelWidth });
+    const room = panelWidth - 24 - 2 * 46;
+    assert.ok(icon >= 16 && icon < 30, `${panelWidth}: ${icon}`);
+    assert.ok(length(icon) <= room, `${panelWidth}: ${icon} fits ${length(icon)} <= ${room}`);
+    assert.ok(length(icon + 1) > room, `${panelWidth}: ${icon + 1} would not fit`);
+  }
+  assert.equal(fit("bottom", 0, { rows, panelWidth: 200 }), 16, "never under the floor");
+});
+
+test("labels and stacks take less of the bar than the Items they stand for", () => {
+  const items = G.itemRows(6);
+  const folded = [label(1), stack(3), label(1), stack(2), label(1), stack(1)];
+  const tight = { panelWidth: 520 };
+  assert.ok(fit("bottom", 0, Object.assign({ rows: folded }, tight)) >= fit("bottom", 0, Object.assign({ rows: items }, tight)));
+});
+
+// --- Anchor hold ---
+const holdOpts = {
+  position: "bottom", panelWidth: 1000, panelHeight: 80, barHeight: 50, iconSize: 48, pad: 16, spacing: 2, edgePad: 12,
+  start: { size: 40 }, clock: { visible: true, width: 60, height: 30 },
+};
+
+test("fitsAt says whether rows fit the bar's length at an icon size", () => {
+  const rows = G.itemRows(10);
+  // 10 Items of icon 40 + 16 pad, 2 apart = 578; the room is 1000 - 24 - 2 * (44 + 92) = 704.
+  assert.equal(G.fitsAt(holdOpts, rows, 40), true);
+  assert.equal(G.fitsAt(holdOpts, G.itemRows(14), 40), false);
+  assert.equal(G.fitsAt(holdOpts, G.itemRows(14), 16), true);
+});
+
+test("the hold's room runs from the Start button's end to the clock's start, on a row or a column", () => {
+  assert.deepEqual(G.rowBounds(holdOpts), { min: 56, max: 908 });
+  const column = Object.assign({}, holdOpts, { position: "left", panelHeight: 600, clock: { visible: true, width: 40, height: 30 } });
+  assert.deepEqual(G.rowBounds(column), { min: 56, max: 600 - 46 });
+});
+
+test("the hold puts the Section's start back where the pointer found it", () => {
+  const bounds = G.rowBounds(holdOpts);
+  // The Section started 300 px along the bar; its start is now 140 px into a longer row.
+  assert.equal(G.holdOrigin(300, 140, 500, bounds), 160);
+  // The row grew further and its start is 100 px further in: the origin moves back by as much.
+  assert.equal(G.holdOrigin(300, 240, 500, bounds), 60);
+});
+
+test("the hold is clamped at the bar's ends, and a row longer than the room starts at the bar's start", () => {
+  const bounds = G.rowBounds(holdOpts);
+  assert.equal(G.holdOrigin(300, 290, 500, bounds), 56);
+  assert.equal(G.holdOrigin(900, 10, 500, bounds), 408);
+  assert.equal(G.holdOrigin(500, 0, 2000, bounds), 56);
+});
+
+test("a stack's icons are 0.82 of the icon, each offset 0.42 of that along the bar and a tenth of it up", () => {
+  assert.equal(G.stackSmall(48), 39);
+  assert.equal(G.stackStep(48), 16);
+  assert.equal(G.stackRise(48), 4);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 16, false), 39 + 16 * 2);
+  assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 8, true), 39 + 16 * 2, "a column measures a stack the same way along y");
 });

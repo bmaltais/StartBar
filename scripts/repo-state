@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 # release-branch asks the remote itself (ls-remote), so it runs before the fetch: nothing is executed from the working tree after it.
-release=$(scripts/release-branch 2>/dev/null | head -1 || true)
+# It fails both when no release is open and when it cannot run (an empty scripts/devkit): keep its own reason, never guess one.
+why=""
+if ! release=$(scripts/release-branch 2>&1); then why=$release release=""; fi
+release=${release##*$'\n'}
 git fetch -q origin
 branch=$(git branch --show-current)
 echo "branch ${branch:-detached}  head $(git rev-parse --short HEAD)"
@@ -13,7 +16,7 @@ if [[ -n $release ]] && git rev-parse -q --verify "origin/$release" >/dev/null; 
   read -r behind ahead < <(git rev-list --left-right --count "origin/$release...HEAD")
   echo "open release $release  this branch is ahead $ahead, behind $behind"
 else
-  echo "open release: none (every release branch is tagged: docs/agents/release.md step 7)"
+  echo "open release: ${why:-$release is not on origin}"
 fi
 if [[ $# -gt 0 ]]; then
   for pr in "$@"; do

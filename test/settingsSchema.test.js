@@ -122,7 +122,8 @@ test("search keeps the fields whose label, hint or page match every word, in any
   assert.ok(keysOf("maximized").includes("newWindowWorkspace"));
   // a page title matches all its fields
   const start = searchSettings(settingsSchema(), "start menu");
-  assert.deepEqual(start.map((g) => g.title), ["Start menu"]);
+  // (the Keyboard page has a Start menu key row too)
+  assert.deepEqual(start.map((g) => g.title), ["Start menu", "Keyboard"]);
   assert.equal(start[0].fields.length, settingsSchema().find((g) => g.title === "Start menu").fields.length);
 });
 
@@ -134,4 +135,10 @@ test("search groups results by page, and a blank or unmatched query gives none",
   const pages = searchSettings(settingsSchema(), "preview").map((g) => g.title);
   assert.deepEqual(pages, ["Windows"]);
   assert.ok(searchSettings(settingsSchema(), "icon").map((g) => g.title).length >= 2);
+});
+
+test("Group by workspace is on the Windows page, and Fold other workspaces is enabled only with it", () => {
+  const windows = settingsSchema().find((g) => g.title === "Windows").fields;
+  assert.ok(windows.some((f) => f.key === "workspaceSections"));
+  assert.deepEqual(windows.find((f) => f.key === "foldSections").enabledWhen, { key: "workspaceSections", is: true });
 });

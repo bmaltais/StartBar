@@ -705,3 +705,44 @@ test("a window on a window-mode workspace is marked, from its tags", () => {
   assert.equal(windowFromToplevel(top(["terminal*"]), 0).windowMode, false);
   assert.equal(windowFromToplevel(top(undefined), 0).windowMode, false);
 });
+
+test("the Window record carries its workspace's id and monitor, for workspace Sections", () => {
+  const { windowFromToplevel } = require("../DockModel.js");
+  const top = (workspace, info) => ({ address: "0xaa", workspace, lastIpcObject: Object.assign({ class: "x" }, info) });
+  const here = windowFromToplevel(top({ name: "153", id: 153, monitor: { name: "DVI-I-1" } }), 0);
+  assert.equal(here.workspaceId, 153);
+  assert.equal(here.monitor, "DVI-I-1");
+  const special = windowFromToplevel(top({ name: "special:scratchpad", id: -99, monitor: { name: "DP-1" } }), 0);
+  assert.equal(special.workspaceId, -99);
+  const unknown = windowFromToplevel(top({ name: "5" }), 0);
+  assert.equal(unknown.workspaceId, null);
+  assert.equal(unknown.monitor, "");
+  const noWorkspace = windowFromToplevel(top(null, { workspace: { id: 7, name: "7" } }), 0);
+  assert.equal(noWorkspace.workspaceId, 7);
+  assert.equal(noWorkspace.monitor, "");
+});
+
+test("tags that arrive as Quickshell's list wrapper (array-like, not an Array) are read like an array", () => {
+  const { windowFromToplevel, tagList } = require("../DockModel.js");
+  const wrapper = (...items) => Object.assign({ length: items.length }, items);
+  const top = (tags) => ({ address: "0xaa", workspace: { name: "special:minimized", id: -98 }, lastIpcObject: { class: "x", tags } });
+  assert.equal(Array.isArray(wrapper("a")), false);
+  assert.deepEqual(tagList(wrapper("a", "b")), ["a", "b"]);
+  assert.deepEqual(tagList("omarchy-minimized-from-1"), []);
+  assert.equal(windowFromToplevel(top(wrapper("omarchy-minimized-from-153")), 0).minimizedFrom, 153);
+  assert.equal(windowFromToplevel(top(wrapper("omarchy-floating-workspace")), 0).windowMode, true);
+});
+
+test("a minimized Window records the workspace Omarchy's tag says it came from", () => {
+  const { windowFromToplevel, refreshItems, newItemsState } = require("../DockModel.js");
+  const top = (tags) => ({ address: "0xaa", workspace: { name: "special:minimized", id: -98 }, lastIpcObject: { class: "x", tags } });
+  assert.equal(windowFromToplevel(top(["terminal*", "omarchy-minimized-from-153"]), 0).minimizedFrom, 153);
+  assert.equal(windowFromToplevel(top(["omarchy-minimized-from-0"]), 0).minimizedFrom, null);
+  assert.equal(windowFromToplevel(top(["omarchy-minimized-from-x"]), 0).minimizedFrom, null);
+  assert.equal(windowFromToplevel(top(undefined), 0).minimizedFrom, null);
+  const next = refreshItems(newItemsState(), {
+    toplevels: [top(["omarchy-minimized-from-3"])], now: 0, pins: [], pinPlacements: [], grouped: false,
+    lookup: () => null, apps: [], byId: () => null,
+  });
+  assert.deepEqual(next.windows.map((w) => w.minimizedFrom), [3]);
+});
