@@ -337,6 +337,22 @@ test("a move or link that fails in the middle puts every original back, byte for
   assert.deepEqual({ out: ln.out, status: ln.status, after: ln.after }, { out: "error: cannot update 154.lua", status: 1, after: found }, "a placing that fails after others succeeded");
 });
 
+// Runs `meanwhile` once 151..153 are placed, then fails the placing of 154.
+const laterFailure = (meanwhile) => ({ ln: "for a; do case \"$a\" in */new-154) " + meanwhile + "; exit 1;; esac; done\nexec /usr/bin/ln \"$@\"" });
+const PLACED = { "151.lua": "one\n", "154.lua": "four\n" };
+const PLACED_MOVES = [{ id: 151, content: "n1", expected: "one\n" }, { id: 154, content: "n4", expected: "four\n" }];
+
+test("undoing keeps a layout saved in place onto a placed file", () => {
+  const result = runLayouts(PLACED_MOVES, PLACED, { stubs: laterFailure("printf 'saved\\n' > \"$DIR/151.lua\"") });
+  assert.match(result.out, /^error: cannot update 154\.lua; the previous 151\.lua kept in /);
+  assert.deepEqual(result.after, { "151.lua": "saved\n", "154.lua": "four\n", ".startbar-reorder/old-151": "one\n" });
+});
+
+test("undoing leaves a placed layout removed meanwhile removed", () => {
+  const result = runLayouts(PLACED_MOVES, PLACED, { stubs: laterFailure("rm \"$DIR/151.lua\"") });
+  assert.deepEqual({ out: result.out, after: result.after }, { out: "error: cannot update 154.lua", after: { "154.lua": "four\n" } });
+});
+
 test("a file that cannot be staged changes nothing", () => {
   const stubs = { tee: "for a; do case \"$a\" in */new-152) exit 1;; esac; done\nexec /usr/bin/tee \"$@\"" };
   const found = { "151.lua": "old", "152.lua": "old2" };
