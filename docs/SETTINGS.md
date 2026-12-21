@@ -8,7 +8,7 @@ All settings are stored (along with Pins and Placed Pin positions) in the Dock's
 
 ### The bar
 
-The Dock is a Windows 11-style bar along the bottom edge of every monitor.
+The Dock is a Windows 11-style bar along the bottom edge (or another, `position`) of every monitor.
 
 ```json
 {
@@ -82,7 +82,7 @@ With `"startCommand": "builtin"`, the default, the Start button opens a menu anc
 - **Search** at the top: type to filter every installed app; Up/Down and Enter launch; Escape backs out one layer at a time.
 - **Pinned**: a six-column grid. Right-click any app to **Pin to Start** or **Unpin from Start** (or pin it to the Dock). Until you change it, it shows your Dock Pins.
 - **All apps ›**: an A-Z list with letter headings.
-- **Recommended**: the last six apps launched from the menu.
+- **Recommended**: the last six apps launched, from the menu or any other way (an app's window opening counts).
 - **Places** (left column): Home and your Documents, Downloads, Pictures, Music and Videos folders, from `~/.config/user-dirs.dirs`. One click opens a folder in your file manager.
 - **Keyboard**: bind a key (say Super) to `omarchy-shell io.github.bmaltais.startbar startMenu` to toggle the menu. With nothing typed, the arrow keys walk Pinned then Recommended and Enter launches; in All apps, Up/Down walk the list. Click a letter heading in All apps for an A-Z jump grid.
 - **Reorder pins**: drag a pinned app to a new slot.
@@ -99,12 +99,12 @@ It is the one part of the Dock that takes keyboard focus, and only while open.
 
 ### Settings window
 
-Right-click an empty part of the bar and choose **Settings…** (or run `omarchy-shell io.github.bmaltais.startbar settings`, handy for a keybinding) to open a window with a widget for every option in the tables above, with pages listed down the left (Taskbar, Windows, Start menu), a search box centred at the top to find a setting by typing, and options that depend on another one dimmed while it is off: switches, choice buttons, steppers, a slider for opacity, text fields, and an editor for the Start menu's Places folders. Changes apply instantly and are saved to `shell.json`. "Reset to defaults" (click twice) puts every setting back; your Pins and Start menu pins are kept.
+Right-click an empty part of the bar and choose **Settings…** (or run `omarchy-shell io.github.bmaltais.startbar settings`, handy for a keybinding) to open a window with a widget for every option in the tables above, with pages listed down the left (Taskbar, Windows, Start menu, Keyboard), a search box centred at the top to find a setting by typing, and options that depend on another one dimmed while it is off: switches, choice buttons, steppers, a slider for opacity, text fields, key fields (press the key), and an editor for the Start menu's Places folders. Changes apply instantly and are saved to `shell.json`. "Reset to defaults" (click twice) puts every setting back; your Pins and Start menu pins are kept.
 
 ### Menus
 
-- **Right-click an icon**: Pin/Unpin, New Window and the app's own actions; for a window, Maximize/Restore, Full screen/Exit full screen, Float/Tile, and when floating Center and Pin on top; Move to scratchpad; then the app and Pin/Unpin; and last, Close window (Close all windows for a group). The menu stays open until you pick a row, click outside it, or move the pointer off it.
-- **Right-click the bar** (an empty part) opens a short menu: Icon alignment, Position, Colors, Start button and Window previews are sections that open a submenu beside them, and the everyday toggles follow (auto-hide, clock, group windows, workspace badge, transparent background). Its last row, **Settings…**, opens the full settings window.
+- **Right-click an icon**: Pin/Unpin, New Window and the app's own actions; for a window, Maximize/Restore, Full screen/Exit full screen, Float/Tile, and when floating Center and Pin on top; Move to monitor (with more than one); Move to scratchpad; then the app and Pin/Unpin; and last, Close window (Close all windows for a group). The menu stays open until you pick a row, click outside it, or move the pointer off it.
+- **Right-click the bar** (an empty part) opens a short menu: Icon alignment, Position, Colors, Start button and Window previews are sections that open a submenu beside them, and the everyday toggles follow (auto-hide, clock, group windows, group by workspace, workspace badge, transparent background). Its last row, **Settings…**, opens the full settings window.
 
 ## Pinning
 
@@ -112,11 +112,15 @@ Right-click any Item and choose **Pin** to keep its App in the Dock whether or n
 
 Pins persist across restarts in the shell config above (the `pins` array on the Dock's entry, in order).
 
-With `workspaceSections` on, a Pin can instead belong to one workspace: `workspacePins` on the same entry maps a workspace's id to its Pins in order (`"workspacePins": { "153": ["thunderbird"] }`; any positive id, and a workspace from an unplugged monitor under the id it had before Omarchy merged it). An App is pinned in one place only, the shelf (`pins`) or one workspace, and turning Sections off keeps every Pin.
+With `workspaceSections` on, a Pin can instead belong to one workspace: `workspacePins` on the same entry maps a workspace's id to its Pins in order (`"workspacePins": { "153": ["thunderbird"] }`; any positive id, and a workspace from an unplugged monitor under the id it had before Omarchy merged it). An App is pinned in one place only, the shelf (`pins`) or one workspace, and turning Sections off keeps every Pin. The Item menu then offers **Pin to workspace N**, **Pin to shelf** and **Unpin from taskbar**.
 
 ## Drag behaviour
+
+Without `workspaceSections`:
 
 - **Drag within the Dock** reorders Items: the Items in between step aside to show where it would land, and the dragged one stops at the first or last slot. The dropped position becomes Placed: a Placed Pin keeps that position permanently; a Placed Window Item keeps it only until that Window closes, after which the Item falls back to Launch Order.
 - Dragging one Window of a pinned App (when it has more than one open) moves only that Window; its siblings stay in the Pin's slot.
 - **Drag an Item out of the Dock** (release outside its bounds): if the Item's App is pinned, this unpins it — the Windows remain as ordinary Window Items. If the Item is an unpinned Window Item, it snaps back to where it was.
 - The Dock stays Revealed for the whole of a drag and starts its hide timer only after the drop.
+
+With `workspaceSections` on there is no Placed position: a drop pins the app to the Section (moving its windows there) or to the shelf it lands in, and dragging a workspace's number reorders the workspaces. See [SPEC.md, "Workspace Sections"](SPEC.md#workspace-sections).

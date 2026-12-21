@@ -42,7 +42,7 @@ Two optional settings, both off by default:
 
 ## Where windows open
 
-- **New windows on their own workspace** (`newWindowWorkspace`): a window that opens tiled beside others moves to the lowest empty workspace, shown normally, maximized or full screen.
+- **New windows on their own workspace** (`newWindowWorkspace`): a window that opens tiled beside others moves to the lowest empty workspace (in its monitor's Omarchy block of ten, when there is one), shown normally, maximized or full screen.
 - **Reserve space** (`reserveSpace`, on by default): windows, maximized ones included, stop at the bar instead of running under it. It applies while auto-hide is off.
 
 Every key and its default is in the [settings reference](SETTINGS.md). The behaviour is specified in [SPEC.md](SPEC.md#input).

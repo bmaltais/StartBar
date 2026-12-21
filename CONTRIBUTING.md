@@ -95,8 +95,12 @@ It is one long file. Search for these names:
 | `applySnap`, `snapPopup`, `activeAsk` | Snap layouts: run what `SnapLayouts.plan` decides; the Super+Z card and the query for the active Window it opens for |
 | `barMenu` | The Bar menu |
 | `dockState` | Holds what `DockModel.refreshItems` returns and calls it on every Hyprland event; `placeItem` stores a drop through `DockModel.dropPlaced` |
+| `rowFeed`, `reorder` | Each panel's Rows (`DockRows.qml`) and the workspace reorder a label drop starts (`ReorderRunner.qml`) |
+| `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
 | `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
+
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 
@@ -141,11 +145,11 @@ To see a change on your own shell, `scripts/reload` restarts it with this checko
 
 ### Retaking screenshots and animations
 
-The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif` and `settings-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `sections.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
+The README's animations and images are in `screenshots/`: `hero.avif` (the tour at the top), `taskbar-clip.avif`, `icon-menu-clip.avif`, `start-menu-clip.avif`, `bar-menu-clip.avif`, `settings-clip.avif`, `snap-layouts-clip.avif`, `super-z-clip.avif`, `show-desktop-clip.avif` and `focus-clip.avif`, and the stills (`start-menu-light.png`, `start-menu-dark.png`, `sections.png`, `preview.png` and the rest). Retake one only when its subject changed: a new row in the settings window changes `settings-clip.avif`; a new look for the Dock or Start menu changes the clips and the stills; the Preview and the bar's menu have `taskbar-clip.avif`, `preview.png` and `bar-menu-clip.avif`.
 
 ```sh
 scripts/hero.sh --install       # the tour at the top of the README (about three minutes)
-scripts/clips.sh                # the five clips, installed (or: scripts/clips.sh start-menu settings)
+scripts/clips.sh                # the ten clips, installed (or: scripts/clips.sh start-menu settings)
 scripts/screenshots.sh --install   # the stills (--only NAME,NAME takes some; `sections` is the Dock grouped by workspace)
 scripts/make-preview.sh         # preview.png at the repo root, the marketplace's picture: rerun it after retaking a still it uses
 ```
@@ -169,7 +173,7 @@ Walk through this after any change to the QML, on a two-monitor Omarchy machine.
 
 - [x] The Dock is a full-width bar along the bottom of the monitor with the Start button, the Items and, with `showClock`, a clock.
 - [x] `"alignment": "left"` moves the Start button and Items to the left; `center` centres them.
-- [ ] Every monitor's Dock shows the same Items, in the same order.
+- [ ] With `workspaceSections` off, every monitor's Dock shows the same Items, in the same order.
 - [ ] One Window Item exists per open Window, across every workspace and monitor, including special workspaces.
 - [ ] A Window whose App can't be resolved shows a Letter Tile (first letter of the window class).
 - [ ] Icons shrink as Items are added, keeping every Item on screen.
@@ -231,6 +235,21 @@ These need `"autoHide": true`. With it off the Dock is always visible.
 - [ ] Dragging one Window of a pinned App with several Windows moves only that Window.
 - [ ] Dragging a pinned Item out of the Dock unpins its App; dragging an unpinned Window Item out snaps it back.
 - [ ] Pinning an App and then placing it straight away keeps both changes.
+
+### Workspace Sections
+
+These need `"workspaceSections": true`.
+
+- [ ] Each monitor's Dock shows the shelf, then the Sections of its own workspaces, numbered as Omarchy's bar numbers them; scratchpad Windows share a trailing `S`.
+- [ ] Workspaces not shown fold into stacks; resting on one opens it without moving its start, and it folds after the pointer leaves the Dock.
+- [ ] A label click goes to its workspace, and on an empty one starts its Pins.
+- [ ] "Pin to workspace N" and "Pin to shelf" move the Pin; dragging an Item onto a Section pins it there and moves its Windows.
+- [ ] Dragging a label reorders the workspaces with their Windows and Pins; a refused one says why.
+
+### Command keys
+
+- [ ] Super+D shows the desktop and, with `snapLayouts` on, Super+Z opens the picker; both still work after a Hyprland reload.
+- [ ] On the Keyboard page a new key takes effect at once, and a key bound elsewhere says "Taken by ..." and is left alone.
 
 ### Start menu
 

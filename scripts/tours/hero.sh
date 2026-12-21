@@ -22,7 +22,7 @@ TOUR_MAX_SECONDS=360
 with_settings '{"snapLayouts": true}'
 
 tour_setup() {
-  DOCS=$(float_win org.gnome.Nautilus "Documents" 2a3550 120 110 560 340)
+  DOCS=$(float_win folio "Documents" 2a3550 120 110 560 340)
   TERM_WIN=$(float_win com.mitchellh.ghostty "Terminal" 1f3b2d 520 290 560 340)
   pose btop "btop" 4a2f3a 5
   settle_focus
@@ -48,7 +48,7 @@ tour_play() {
   # 1. Snap two windows side by side from their icons' menus.
   cap "Snap windows into layouts from the icon menu"
   glide 640 420; sleep 0.8
-  read -r x y < <(item_center '.appId == "org.gnome.Nautilus"')
+  read -r x y < <(item_center '.appId == "folio"')
   rclick "$x" "$y" 0.8
   sleep 0.6
   zone_click 0 0 25 50          # halves, the left one
@@ -95,7 +95,7 @@ tour_play() {
 
   # 5. The Dock on the left, in the light colours: a Preview beside it.
   cap "Any edge, light or dark, with live previews"
-  read -r x y < <(item_center '.appId == "org.gnome.Nautilus"')
+  read -r x y < <(item_center '.appId == "folio"')
   glide 3 "$y"; glide "$x" "$y"
   read -r px py pw ph < <(menu_rect preview)
   sleep 1.8
