@@ -46,7 +46,7 @@ scripts/dev down                     # always, when done
 ```
 
 - **The Dock starts from its defaults**, plus the clock: no Pins, no Start Pins, no Placed positions. `dev set` changes that, and `dev run` gives it windows. The Start menu lists the apps installed on the machine.
-- **The guard** keeps a click on the Start menu's Lock, Sign out, Sleep, Restart or Shut down from acting on your machine (`omarchy-system-lock`, `omarchy-system logout`, `systemctl suspend`, `omarchy-system reboot`, `omarchy-system shutdown` are refused in the session; `dev status` counts the refusals). `test/nestedGuard.test.js` takes the commands from `StartMenu.overlayRows`, so a new Start menu row the guard does not hold fails it. How the guard works: the devkit's [how-it-works](../scripts/devkit/docs/how-it-works.md#the-guard).
+- **The guard** keeps a click on the Start menu's Lock, Sign out, Restart or Shut down from acting on your machine (`omarchy-system-lock`, `omarchy-system logout`, `omarchy-system reboot`, `omarchy-system shutdown` are refused in the session; `dev status` counts the refusals). `test/nestedGuard.test.js` takes the commands from `StartMenu.overlayRows`, so a new Start menu row the guard does not hold fails it. How the guard works: the devkit's [how-it-works](../scripts/devkit/docs/how-it-works.md#the-guard).
 - Pixels, the time limit, `dev env`, the view window: the devkit's [testing guide](../scripts/devkit/docs/testing.md).
 
 ### Retaking the README screenshots: `scripts/screenshots.sh`

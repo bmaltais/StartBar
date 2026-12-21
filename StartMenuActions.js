@@ -27,7 +27,6 @@ function startUserActions() {
 
 function startPowerActions() {
   return [
-    { label: "Sleep", command: "systemctl suspend" },
     { label: "Restart", command: "omarchy-system reboot" },
     { label: "Shut down", command: "omarchy-system shutdown" },
   ];
