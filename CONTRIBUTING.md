@@ -123,7 +123,7 @@ Pull requests run the devkit's `check` on GitHub (its shell, rules and `npm test
 
 ### Trying a change: the test session
 
-`Service.qml` (the Dock, the menus, the settings window) and `StartMenuView.qml` (the Start menu's view) draw what the modules decide. They depend on Quickshell and Hyprland, so try a change in the test session, a second Hyprland and Omarchy shell running this checkout that your mouse and keyboard cannot reach, with a home of its own and a guard that refuses the Start menu's Shut down, Restart, Sleep, Sign out and Lock. Nothing of yours is restarted, moved or changed. [docs/testing.md](docs/testing.md) is the guide; in short:
+`Service.qml` (the Dock, the menus, the settings window) and `StartMenuView.qml` (the Start menu's view) draw what the modules decide. They depend on Quickshell and Hyprland, so try a change in the test session, a second Hyprland and Omarchy shell running this checkout that your mouse and keyboard cannot reach, with a home of its own and a guard that refuses the Start menu's Shut down, Restart, Sign out and Lock. Nothing of yours is restarted, moved or changed. [docs/testing.md](docs/testing.md) is the guide; in short:
 
 ```sh
 scripts/dev up                  # the session, and a view-only window of it on your screen
@@ -246,7 +246,7 @@ These need `"autoHide": true`. With it off the Dock is always visible.
 - [ ] Right-click an App: Pin to / Unpin from Start and Dock leave the menu open; Open launches it.
 - [ ] Dragging a Start Pin works like the Dock's drag (shrinks on press, bigger when lifted, the tiles in between step aside, stops at the first and last pin), across rows too; the order survives a restart; a plain click still launches; dropping well outside the grid changes nothing.
 - [ ] Places opens Home, Documents and Downloads in the file manager.
-- [ ] The footer shows the account name and a `~/.face` picture in a circle; it offers Lock and Sign out, and the power button Sleep, Restart and Shut down (try Lock first).
+- [ ] The footer shows the account name and a `~/.face` picture in a circle; it offers Lock and Sign out, and the power button Restart and Shut down (try Lock first).
 - [ ] Keyboard focus returns to the previous window when the menu closes.
 - [ ] With a `startCommand` other than `builtin`, the Start button and the command run it and never open the menu.
 

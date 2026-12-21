@@ -87,7 +87,7 @@ With `"startCommand": "builtin"`, the default, the Start button opens a menu anc
 - **Keyboard**: bind a key (say Super) to `omarchy-shell io.github.bmaltais.startbar startMenu` to toggle the menu. With nothing typed, the arrow keys walk Pinned then Recommended and Enter launches; in All apps, Up/Down walk the list. Click a letter heading in All apps for an A-Z jump grid.
 - **Reorder pins**: drag a pinned app to a new slot.
 - **Settings** (bottom of the Places column): opens Omarchy's setup menu.
-- **Account and power** (bottom): your name and `~/.face` picture; click them for Lock and Sign out; the power button has Sleep, Restart and Shut down.
+- **Account and power** (bottom): your name and `~/.face` picture; click them for Lock and Sign out; the power button has Restart and Shut down.
 
 It is the one part of the Dock that takes keyboard focus, and only while open.
 
