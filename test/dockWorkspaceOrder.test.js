@@ -239,6 +239,11 @@ test("the layout script swaps the files in, and nothing hidden is left behind", 
   assert.deepEqual(result.after, { "151.lua": FLOATING(151), "153.lua": DWINDLE(153), "default.lua": "x", "7.lua": DWINDLE(7) });
 });
 
+test("the layout script needs no diffutils", () => {
+  const stubs = { cmp: "exit 127", diff: "exit 127" };
+  assert.equal(runLayouts(FOUND_MOVES, FOUND, { stubs }).out, "ok");
+});
+
 test("the layout script creates the folder, and texts are arguments: quotes and newlines survive, and an empty file is not no file", () => {
   const text = 'o.workspace_mode({ workspace = "5", mode = "dwindle" })\n-- $(touch /tmp/x) `y` \'z\'\n';
   const result = runLayouts([{ id: 5, content: text, expected: null }], null);

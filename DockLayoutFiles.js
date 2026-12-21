@@ -14,6 +14,7 @@
 //   4. on a mismatch or failure remove the files this run placed (checked with `-ef`) and put each original back unless a
 //      newer file stands there. An original that cannot go back stays alone in the folder, which the error names;
 //      otherwise the folder is removed, as it is after a success.
+// The texts are compared by `sha256sum` (coreutils): `cmp` is in diffutils, which a system may not have.
 // Ids and texts are arguments, not script text; `none` is not an empty file. Prints `ok`, or `error: <reason>` and exits 1.
 // Only the staging writes have a timeout (a stuck disk must not hang it): the renames never do, so the script is not cut
 // off between two of them. null when there is nothing to do.
@@ -57,7 +58,7 @@ function layoutScript(moves) {
     + "done\n"
     + "for ((i = 0; i < n; i += 5)); do\n"
     + "  id=${all[i]}\n"
-    + "  if [ \"${all[i+3]}\" = file ]; then cmp -s \"$work/old-$id\" <(printf '%s' \"${all[i+4]}\") || undo \"$changed\"\n"
+    + "  if [ \"${all[i+3]}\" = file ]; then [ \"$(printf '%s' \"${all[i+4]}\" | sha256sum)\" = \"$(sha256sum < \"$work/old-$id\")\" ] || undo \"$changed\"\n"
     + "  elif there \"$work/old-$id\"; then undo \"$changed\"; fi\n"
     + "done\n"
     + "for ((i = 0; i < n; i += 5)); do\n"
