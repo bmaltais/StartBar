@@ -12,7 +12,8 @@
 // renumbering says nothing about whether it ran (the answer may be lost after the work was done), so `verify` reads the
 // facts again and compares them with the first ones (DockWorkspaceOrder.outcome). Each phase has its own guard
 // (`GUARD_MS`): a `timeout` ends the phase, so a command that never answers cannot keep the Dock's rows frozen, and the
-// flow goes on from there; only the layout files' script is never aborted, since it must not stop between two moves. The
+// flow goes on from there; only the layout files' script is never aborted, since it must not stop between two moves: past its guard the flow goes on,
+// `saving` stays set until the script answers (a new drop is refused meanwhile, and a late failure is still said). The
 // Dock's rows are held from the drop until the phase is idle again (`busy`).
 //
 // `transition(state, event)` returns `{ state, effects, timers }`. An effect is one of
@@ -27,6 +28,7 @@
 // named is left alone.
 
 .import "DockWorkspaceOrder.js" as Order
+.import "DockLayoutFiles.js" as LayoutFiles
 .import "HyprlandScript.js" as Script
 
 // How long the Dock waits after the last command for Hyprland's events about the renumbering to arrive before it draws again.
@@ -36,10 +38,12 @@ var SETTLE_MS = 500;
 var GUARD_MS = { facts: 5000, running: 8000, verify: 5000, layouts: 10000, refresh: 5000, settle: SETTLE_MS + 2000 };
 
 var UNKNOWN = "Hyprland did not answer; check whether the workspaces were reordered";
+var LAYOUTS_SLOW = "Workspaces were reordered; saving their layout modes is taking long";
+var STILL_SAVING = "Still saving the layout modes of the last reorder";
 var LAYOUTS_FAILED = "Workspaces were reordered, but their saved layout modes could not be updated";
 
 function initial() {
-  return { phase: "idle", path: [], files: {}, before: null };
+  return { phase: "idle", path: [], files: {}, before: null, saving: false };
 }
 
 function busy(state) {
@@ -119,7 +123,7 @@ function done(effects, timers) {
 
 // Hyprland has been renumbered: the Pins follow, then the layout files, then Omarchy's bar.
 function renumbered(state) {
-  var script = Order.layoutScript(Order.layoutMoves(state.path, state.files));
+  var script = LayoutFiles.layoutScript(Order.layoutMoves(state.path, state.files));
   var effects = [{ type: "pins", path: state.path }];
   if (script) {
     effects.push({ type: "layouts", argv: script });
@@ -134,7 +138,29 @@ function verify(state, effects) {
   return step(state, "verify", (effects || []).concat([{ type: "read", path: state.path }]));
 }
 
+// `advance`, plus what outlives a phase: `saving`, from the layout script's start until it answers.
 function transition(state, event) {
+  if (event.type === "drop" && state.phase === "idle" && state.saving) return { state: state, effects: [notice(STILL_SAVING)], timers: {} };
+  var answered = event.type === "layouts";
+  var result = answered && state.phase !== "layouts" ? late(state, event) : advance(state, event);
+  var started = result.effects.some(function (effect) { return effect.type === "layouts"; });
+  var saving = started || (state.saving && !answered);
+  if (result.state.saving !== saving) result.state = Object.assign({}, result.state, { saving: saving });
+  return result;
+}
+
+// The layout script's answer after its guard ran out: the bar reads the modes again, a failure is still said.
+function late(state, event) {
+  if (!state.saving) return stay(state);
+  var effects = event.ok ? [{ type: "refresh" }] : [notice(layoutsFailed(event)), { type: "refresh" }];
+  return { state: state, effects: effects, timers: {} };
+}
+
+function layoutsFailed(event) {
+  return LAYOUTS_FAILED + (event.detail ? " (" + event.detail + ")" : "");
+}
+
+function advance(state, event) {
   var phase = state.phase;
   if (event.type === "timeout") {
     if (phase === "idle") return stay(state);
@@ -143,7 +169,7 @@ function transition(state, event) {
     if (phase === "running") return verify(state, [abort]);
     if (phase === "verify") return done([abort, notice(UNKNOWN)]);
     // Never aborted: the script must not stop between two moves. Whatever it does, the flow goes on.
-    if (phase === "layouts") return step(state, "refresh", [notice(LAYOUTS_FAILED + " (it took too long)"), { type: "refresh" }]);
+    if (phase === "layouts") return step(state, "refresh", [notice(LAYOUTS_SLOW), { type: "refresh" }]);
     if (phase === "refresh") return step(state, "settle", [abort], { settle: "start" });
     return done([abort]);
   }
@@ -179,7 +205,7 @@ function transition(state, event) {
   }
   if (event.type === "layouts" && phase === "layouts") {
     var after = [{ type: "refresh" }];
-    if (!event.ok) after.unshift(notice(LAYOUTS_FAILED + (event.detail ? " (" + event.detail + ")" : "")));
+    if (!event.ok) after.unshift(notice(layoutsFailed(event)));
     return step(state, "refresh", after);
   }
   if (event.type === "refreshed" && phase === "refresh") return step(state, "settle", [], { settle: "start" });
