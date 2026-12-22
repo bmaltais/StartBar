@@ -129,14 +129,16 @@ t("the guard refuses every omarchy-system command, with any arguments", () => {
 
 // Quick Settings changes the machine's radios, sound, backlight and notification state, which the session shares. devkit.conf
 // names each command it can run (QuickSettings.command's table) in DEVKIT_GUARD_EXTRA, and the guard refuses them all.
-t("the guard refuses every command Quick Settings can run, as devkit.conf lists them", () => {
+// The tray overflow runs one more: `omarchy-tray-context-menu`, which asks a menu-less item to draw its own menu over the session bus.
+t("the guard refuses every command Quick Settings and the tray overflow can run, as devkit.conf lists them", () => {
   const conf = fs.readFileSync(path.join(root, "devkit.conf"), "utf8");
   const listed = (/^DEVKIT_GUARD_EXTRA=\(([^)]*)\)/m.exec(conf) || [, ""])[1].trim().split(/\s+/).filter(Boolean);
   const QuickSettings = require("../QuickSettings.js");
   const writes = [["wifi", true], ["wifi", false], ["bluetooth", true], ["bluetooth", false], ["dnd"], ["mute"], ["volume", 0.5], ["brightness", 50]]
     .map(([name, value]) => QuickSettings.command(name, value));
+  writes.push(require("../TrayOverflow.js").contextMenuCommand({ id: "app-1" }));
   const programs = [...new Set(writes.map((argv) => argv[0]))].sort();
-  assert.deepEqual([...listed].sort(), programs, "DEVKIT_GUARD_EXTRA in devkit.conf is the programs QuickSettings.command runs");
+  assert.deepEqual([...listed].sort(), programs, "DEVKIT_GUARD_EXTRA in devkit.conf is the programs QuickSettings.command and TrayOverflow.contextMenuCommand run");
   const g = build(listed);
   try {
     assert.equal(g.built.status, 0, g.built.stderr);

@@ -188,6 +188,17 @@ test("a press on the Start button while the flyout is open opens Start; one else
   assert.equal(Q.dismissOpensStart({ x: 10, y: 1010 }, undefined), false);
 });
 
+test("a press on another flyout's button while one is open names that button, so one click switches flyouts", () => {
+  const rects = { start: { x: 4, y: 1000, width: 42, height: 42 }, tray: { x: 1700, y: 1000, width: 30, height: 42 }, status: { x: 1730, y: 1000, width: 60, height: 42 } };
+  assert.equal(Q.dismissOpens({ x: 10, y: 1010 }, rects), "start");
+  assert.equal(Q.dismissOpens({ x: 1710, y: 1010 }, rects), "tray");
+  assert.equal(Q.dismissOpens({ x: 1750, y: 1010 }, rects), "status");
+  assert.equal(Q.dismissOpens({ x: 800, y: 500 }, rects), "");
+  assert.equal(Q.dismissOpens({ x: 1710, y: 1010 }, { tray: { x: 1700, y: 1000, width: 0, height: 0 } }), "", "a hidden button");
+  assert.equal(Q.dismissOpens(undefined, rects), "");
+  assert.equal(Q.dismissOpens({ x: 10, y: 1010 }, undefined), "");
+});
+
 test("volume: the sink's own, clamped 0..1, two decimals, never above 100 %; mute is a toggle", () => {
   const set = (value) => ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", value];
   assert.deepEqual(Q.command("volume", 0.45), set("0.45"));
@@ -313,9 +324,11 @@ test("the flyout asks for a slider's value through QuickSettings.sliderValue, no
   assert.doesNotMatch(code, /percent \/ 100/);
 });
 
-test("a click on the Start button while the flyout is open goes through dismissOpensStart", () => {
+test("a click on another button while a flyout is open goes through dismissOpens: Start from both, the tray's ^ from Quick Settings and Status from the tray", () => {
   const code = readQml("Service.qml");
-  assert.match(code, /QuickSettings\.dismissOpensStart\(\{ x: mouse\.x, y: mouse\.y \}, rect\)\) startMenu\.send\(\{ type: "buttonClick" \}\)/);
+  assert.equal((code.match(/if \(hit === "start"\) startMenu\.send\(\{ type: "buttonClick" \}\)/g) || []).length, 2);
+  assert.match(code, /start: panel\.boundsOf\(startButton\), tray: panel\.boundsOf\(trayButton\) \}\)\s*\n\s*if[^\n]*\n\s*else if \(hit === "tray"\) root\.toggleTray\(panel\.screen\.name\)/);
+  assert.match(code, /start: panel\.boundsOf\(startButton\), status: panel\.boundsOf\(statusButton\) \}\)\s*\n\s*if[^\n]*\n\s*else if \(hit === "status"\) root\.toggleQuickSettings\(panel\.screen\.name\)/);
 });
 
 // --- The flyout's pure logic ---
@@ -448,11 +461,11 @@ test("Service.qml wires the flyout: IPC, one monitor, the Start menu exclusion, 
   assert.match(code, /function quickSettings\(\): void \{ root\.toggleQuickSettings\(root\.focusedScreenName\(\)\) \}/);
   assert.match(code, /function closeQuickSettings\(\): void \{ root\.quickSettingsScreen = "" \}/);
   assert.match(code, /QuickSettings\.toggleScreen\(root\.quickSettingsScreen, screenName, root\.quickSettingsReady\)/);
-  assert.match(code, /keyboardFocus: \(startMenu\.open \|\| panel\.quickOpen\) \? WlrKeyboardFocus\.Exclusive/);
+  assert.match(code, /keyboardFocus: \(startMenu\.open \|\| panel\.quickOpen \|\| panel\.trayOpen\) \? WlrKeyboardFocus\.Exclusive/);
   assert.match(code, /Region \{ item: quickSettings \}/);
   assert.match(code, /Region \{ item: quickDismiss \}/);
   assert.match(code, /revealState\.set\("quickSettings", quickSettings\.open\)/);
-  assert.match(code, /if \(startMenu\.open\) root\.quickSettingsScreen = ""/);
+  assert.match(code, /if \(startMenu\.open\) \{\s*root\.quickSettingsScreen = ""/);
   assert.match(code, /startMenu\.send\(\{ type: "command", action: "close" \}\)/);
   assert.match(code, /colSurface: root\.colPopupBackground[\s\S]*cardRadius: root\.menuRadius[\s\S]*shadowSize: root\.menuShadow/);
 });

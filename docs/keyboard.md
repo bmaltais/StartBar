@@ -14,13 +14,14 @@ These are bound at runtime, with no configuration of yours, and bound again afte
 | `showDesktop` | Hides every window on every monitor; again to bring them back ([details](windows-and-monitors.md#show-desktop)) | Super+D |
 | `startMenu` | Toggles the Start menu on the focused monitor | none |
 | `quickSettings` | Toggles Quick Settings on the focused monitor; `closeQuickSettings` closes it. Only while **Quick Settings** (`showQuickSettings`) is on | none |
+| `tray` | Toggles the tray overflow on the focused monitor; `closeTray` closes it. Only while **Tray overflow** (`showTray`) is on | none |
 | `settings` | Opens the settings window on the focused monitor | none |
 
 Change or clear a key in the settings window, on the **Keyboard** page, **Commands**: click the row and press the key, such as `Ctrl+U` or `Super+Shift+F5`. It needs Super, Ctrl or Alt (Shift alone would take capital letters from every app). **Backspace** clears the row, **Escape** cancels. While a row waits for a key, StartBar lets go of its own keys, so you can press one it uses.
 
 - A key already bound by you or by Omarchy always wins: StartBar does not bind it, and the row says what holds it ("Taken by ..."). So a Super+Z or Super+D bind of your own keeps working, and nothing fires twice.
 - Two commands on one key: the first in the table keeps it.
-- The keys are saved as `keySnapPicker`, `keyShowDesktop`, `keyStartMenu`, `keyQuickSettings` and `keySettings`, as text such as `super+z` or `ctrl+u` ([SETTINGS.md](SETTINGS.md)). A key you never touched uses its default; an empty value leaves the command unbound.
+- The keys are saved as `keySnapPicker`, `keyShowDesktop`, `keyStartMenu`, `keyQuickSettings`, `keyTray` and `keySettings`, as text such as `super+z` or `ctrl+u` ([SETTINGS.md](SETTINGS.md)). A key you never touched uses its default; an empty value leaves the command unbound.
 
 ## Open Start on a Super tap
 
@@ -56,6 +57,7 @@ Run `omarchy-shell io.github.bmaltais.startbar <command>`, for example from your
 |---|---|
 | `startMenu`, `closeStartMenu` | Toggle, close the Start menu |
 | `quickSettings`, `closeQuickSettings` | Toggle, close Quick Settings on the focused monitor (only while `showQuickSettings` is on) |
+| `tray`, `closeTray` | Toggle, close the tray overflow on the focused monitor (only while `showTray` is on) |
 | `settings`, `closeSettings` | Open, close the settings window |
 | `showDesktop` | Toggle show desktop |
 | `snapPicker`, `closeSnapPicker` | Toggle, close the snap picker (the Command key only opens it) |
@@ -71,6 +73,16 @@ While the flyout is open it holds the keyboard.
 | Space, Return | Switch the focused tile; on the volume row, mute or unmute |
 | ← → on a slider | Change it by 5 % |
 | Escape | Close |
+
+## Keys in the tray overflow
+
+While the flyout is open it holds the keyboard.
+
+| Key | Does |
+|---|---|
+| Escape | Go back one menu level; from the icons, close |
+
+The icons are for the mouse (there is no arrow-key movement across them yet).
 
 ## Keys in the picker
 

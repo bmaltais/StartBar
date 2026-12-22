@@ -29,7 +29,7 @@ test("capture spelling round-trips with SnapKeys", () => {
 
 test("desired: defaults, and the snap picker follows snapLayouts", () => {
   const by = (t) => Object.fromEntries(K.desired(t).map((d) => [d.command, d.chord]));
-  assert.deepEqual(by({ snapLayouts: true }), { snapPicker: "super+z", showDesktop: "super+d", startMenu: "", quickSettings: "", settings: "" });
+  assert.deepEqual(by({ snapLayouts: true }), { snapPicker: "super+z", showDesktop: "super+d", startMenu: "", quickSettings: "", tray: "", settings: "" });
   assert.equal(by({ snapLayouts: false }).snapPicker, "");
   assert.equal(by({ snapLayouts: true, keyShowDesktop: "" }).showDesktop, "");
   assert.equal(by({ snapLayouts: true, keyStartMenu: "ctrl+u" }).startMenu, "ctrl+u");
@@ -38,6 +38,11 @@ test("desired: defaults, and the snap picker follows snapLayouts", () => {
   assert.equal(by({ showQuickSettings: true, keyQuickSettings: "ctrl+alt+q" }).quickSettings, "ctrl+alt+q");
   const entry = K.COMMANDS.find((c) => c.key === "keyQuickSettings");
   assert.deepEqual([entry.ipc, entry.needs, entry.fallback], ["quickSettings", "showQuickSettings", ""]);
+  // the tray key does nothing while the overflow is off
+  assert.equal(by({ keyTray: "ctrl+alt+t" }).tray, "");
+  assert.equal(by({ showTray: true, keyTray: "ctrl+alt+t" }).tray, "ctrl+alt+t");
+  const tray = K.COMMANDS.find((c) => c.key === "keyTray");
+  assert.deepEqual([tray.ipc, tray.needs, tray.fallback], ["tray", "showTray", ""]);
 });
 
 test("hyprKey and modmask", () => {

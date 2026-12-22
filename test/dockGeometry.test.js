@@ -407,3 +407,66 @@ test("every edge keeps the Status button inside the bar's thickness and clear of
     assert.ok(rowEnd <= (e.vertical ? l.status.y : l.status.x), position);
   }
 });
+
+// --- The tray button, before the Status button (docs/SPEC.md "Tray overflow") ---
+
+const tray = () => ({ visible: true, width: 32, height: 32 });
+
+test("bottom: the tray button stands 4 px before the Status button, which and the clock stay where they were", () => {
+  const l = G.layout(opts("bottom", { status: status(), tray: tray() }));
+  assert.deepEqual(l.tray, { x: 1768, y: 1013, width: 32, height: 32 });
+  assert.equal(l.tray.x + l.tray.width + G.END_GAP, l.status.x);
+  assert.deepEqual(l.status, G.layout(opts("bottom", { status: status() })).status);
+  assert.deepEqual(l.clock, { x: 1844, y: 1014, width: 60, height: 30 });
+});
+
+test("a column stacks the tray button above the Status button and the clock; with no Status button it sits against the clock", () => {
+  const left = G.layout(opts("left", { status: status(), tray: tray() }));
+  assert.deepEqual(left.tray, { x: 9, y: 932, width: 32, height: 32 });
+  assert.equal(left.tray.y + left.tray.height + G.END_GAP, left.status.y);
+  const alone = G.layout(opts("bottom", { tray: tray() }));
+  assert.equal(alone.tray.x + alone.tray.width + G.END_GAP, alone.clock.x);
+  const noClock = G.layout(opts("bottom", { tray: tray(), clock: { visible: false, width: 0, height: 0 } }));
+  assert.equal(noClock.tray.x + noClock.tray.width, 1920 - 16);
+});
+
+test("top and right put the tray button on the bar's own side", () => {
+  assert.equal(G.layout(opts("top", { tray: tray() })).tray.y, 9);
+  assert.equal(G.layout(opts("right", { tray: tray() })).tray.x, 1879);
+});
+
+test("an absent or hidden tray button takes no room and changes nothing else", () => {
+  for (const position of G.POSITIONS) {
+    const plain = G.layout(opts(position, { status: status() }));
+    for (const hidden of [undefined, { visible: false, width: 32, height: 32 }]) {
+      const l = G.layout(opts(position, { status: status(), tray: hidden }));
+      for (const name of ["bar", "border", "strip", "start", "clock", "status", "row"]) assert.deepEqual(l[name], plain[name], `${position} ${name}`);
+      assert.equal(l.tray.width, 0);
+      assert.equal(l.tray.height, 0);
+    }
+    assert.deepEqual(G.rowBounds(opts(position, { tray: { visible: false, width: 32, height: 32 } })), G.rowBounds(opts(position)));
+  }
+});
+
+test("the end block's room grows by the tray button and one gap, and the Items shrink for it", () => {
+  assert.equal(G.rowBounds(opts("bottom", { status: status(), tray: tray() })).max, 1920 - 132 - 36);
+  assert.equal(G.rowBounds(opts("left", { status: status(), tray: tray() })).max, 1054 - 86 - 36);
+  // With the tray button alone: 32 + 32 and 32 + 16.
+  const noClock = { clock: { visible: false, width: 0, height: 0 } };
+  assert.equal(G.rowBounds(opts("bottom", Object.assign({ tray: tray() }, noClock))).max, 1920 - 64);
+  assert.equal(G.rowBounds(opts("left", Object.assign({ tray: tray() }, noClock))).max, 1054 - 48);
+  const room = { position: "bottom", panelWidth: 1000, panelHeight: 80, edgePad: 12, pad: 16, spacing: 2, start: { size: 40 }, clock: { visible: true, width: 60, height: 30 } };
+  assert.equal(G.fitsAt(room, G.itemRows(12), 40), true);
+  assert.equal(G.fitsAt(Object.assign({ tray: { visible: true, width: 32, height: 32 } }, room), G.itemRows(12), 40), false);
+});
+
+test("every edge keeps the tray button inside the bar's thickness and clear of the Items", () => {
+  for (const position of G.POSITIONS) {
+    const l = G.layout(opts(position, { status: status(), tray: tray() }));
+    const e = G.edge(position);
+    const near = e.vertical ? l.tray.x - l.bar.x : l.tray.y - l.bar.y;
+    assert.ok(near >= 0 && near + 32 <= 50, `${position} ${near}`);
+    const rowEnd = e.vertical ? l.row.y + l.row.height : l.row.x + l.row.width;
+    assert.ok(rowEnd <= (e.vertical ? l.tray.y : l.tray.x), position);
+  }
+});

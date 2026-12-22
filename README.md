@@ -52,6 +52,10 @@ Search every installed app, a Pinned grid you can reorder, an A-Z list, recent a
 
 Off by default: turn on **Quick Settings** (settings window, Taskbar page; or the Bar menu) and a strip of glyphs (the network, the volume and, on a laptop, the battery) appears before the clock, as at the right end of the Windows 11 taskbar. Clicking it opens a card above it: tiles for Wi-Fi (with the network's name), Bluetooth and Do not disturb, a brightness slider (only with a backlight), a volume slider whose speaker mutes, and the battery (only with one). A tile you do not have is not shown. Escape, a click outside or the glyphs again close it; it shares the screen with the Start menu, never both. Bind a key to `quickSettings` (below) or set **Quick Settings** under Keyboard. Every change is one fixed command, none of them through a shell ([what it runs](docs/SECURITY.md)). [Read more](docs/SPEC.md#quick-settings).
 
+### Tray overflow
+
+Off by default: turn on **Tray overflow** (settings window, Taskbar page; or the Bar menu) and a `^` button appears at the right end, before the Quick Settings glyphs (or the clock), as on the Windows taskbar. Clicking it opens a card with the system tray's icons: left click activates an app, right click shows the app's own menu in the card, middle click is its secondary action. With no icons it says so. Escape (a menu level first), a click outside or the button again close it; it shares the screen with Quick Settings and the Start menu, never two. Bind a key to `tray` (below) or set **Tray overflow** under Keyboard. The icons and menus are the apps' own; StartBar only draws them and calls the app's own methods ([what it runs](docs/SECURITY.md)). Widgets of the Omarchy bar stay on the Omarchy bar. [Read more](docs/SPEC.md#tray-overflow).
+
 ### Hover previews
 
 <img src="screenshots/preview.png" alt="Hovering a grouped icon shows one thumbnail per window to pick from" width="473">
@@ -167,9 +171,10 @@ StartBar binds Super+Z (snap picker, with Snap layouts on) and Super+D (show des
 | `showDesktop` | Hides every window; run it again to bring them back |
 | `snapPicker` | Opens the snap picker for the active window (needs **Snap layouts** on) |
 | `quickSettings` | Toggles Quick Settings on the focused monitor (needs **Quick Settings** on) |
+| `tray` | Toggles the tray overflow on the focused monitor (needs **Tray overflow** on) |
 | `settings` | Opens the settings window |
 
-`closeStartMenu`, `closeQuickSettings`, `closeSettings` and `closeSnapPicker` close the matching one. The picker's own keys and how to change them are in [Keyboard and commands](docs/keyboard.md).
+`closeStartMenu`, `closeQuickSettings`, `closeTray`, `closeSettings` and `closeSnapPicker` close the matching one. The picker's own keys and how to change them are in [Keyboard and commands](docs/keyboard.md).
 
 ## Update and remove
 

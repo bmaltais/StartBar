@@ -59,6 +59,7 @@ The rules live in pure JavaScript modules with no Quickshell imports, so they ru
 | `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock, the optional Status button before the clock (`status` input, `END_GAP`) and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots; `slotLength`, `labelLead` and `slotOffsets`: the length of each row (Item, label with its gap from the Section before, stack, split) along the bar and where it starts, which fit and drag both use; `fitsAt`, `rowBounds` and `holdOrigin`: whether rows fit at an icon size, and where the row's origin goes to keep an opening Section's start under the pointer). The QML binds to these instead of choosing per edge |
 | `DockPlacement.js` | Where popups stand for the Dock's edge: a Preview and the Item menu beside their Item, the Bar menu beside the bar, its submenu, the Start menu and the Quick Settings flyout (`beside`, `barTarget`, `submenu`, `startMenu`, `quickSettings`, `slide`), and `union`, the box round the end block's rectangles |
 | `QuickSettings.js` | Quick Settings (`showQuickSettings`): the Status button's glyphs (`networkGlyph`, `volumeGlyph`, `batteryGlyph`, `statusGlyphs`), which tiles and rows the flyout shows for what the machine has (`tiles`, `rows`), each tile's label, glyph, sub line and click (`tileLabel`, `tileGlyph`, `tileSub`, `tileOn`, `tileAction`), a slider's key step and its send rate (`stepPercent`, `dragSend`), keyboard focus (`moveFocus`), which monitor's flyout is open after a toggle (`toggleScreen`), `percentText`, and `command`, the one table of argv writes (Wi-Fi, Bluetooth, Do Not Disturb, volume, mute, brightness; an unknown name or a bad value returns null) |
+| `TrayOverflow.js` | The tray overflow (`showTray`): which tray items show (`visibleItems`, no Passive ones), the chevron's glyph for the Dock's edge (`chevron`), the grid's size (`gridSize`), what a click does (`pressAction`), how an item's menu is shown (`menuMode`), the one command (`contextMenuCommand`), which icons load (`iconSource`, `iconSymbolic`) and which rows of an app's menu are left out (`menuRowHidden`) |
 | `HyprlandScript.js` | What every Hyprland command is built from: the address check (`normalizedAddress`), the argv shape (`argv`), the cursor:no_warps guard (`NO_WARPS`, `WARPS_BACK`) and `unsetFullscreen`. The `Dock*.js` command modules `.import` it |
 | `DockHyprland.js` | How to ask Hyprland for each thing the Dock wants: focus, raise, close, move to a workspace (`moveWindows`), Window-state rows, Peek. Returns the command; tests run `bash -n` over every script |
 | `HiddenWindows.js` | Windows hidden on a special workspace, and how they come back: the workspace names (`kind`, `isSpecial`), Show desktop's state file (its path, columns, the `place` and `restore` shell functions) shared by `DockShowDesktop.js` and the click path in `DockHyprland.js`. Modules `.import` it; `test/qmlimport.js` lets Node load such files |
@@ -103,9 +104,10 @@ It is one long file. Search for these names:
 | `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
 | `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
 | `quickSettingsLoader`, `statusButton`, `quickSettings`, `quickDismiss`, `quickSettingsScreen` | Quick Settings: the Loader that loads `QuickSettingsState.qml` only while `showQuickSettings` is on, the Status button before the clock (placed by `panel.geo.status`), the flyout (`QuickSettingsView.qml`, placed by `DockPlacement.quickSettings`), its outside-click catcher, and the monitor whose Quick Settings is open (`toggleQuickSettings`; one at a time; opening it closes the Start menu and the reverse) |
+| `trayLoader`, `trayButton`, `trayView`, `trayDismiss`, `trayScreen` | The tray overflow: the Loader that loads `TrayState.qml` only while `showTray` is on, the `^` button before the Status button (a `StatusButton` with one chevron, placed by `panel.geo.tray`), the flyout (`TrayView.qml`, placed by `DockPlacement.quickSettings`, the rule Quick Settings uses), its outside-click catcher, and the monitor whose flyout is open. `quickSettings.onOpenChanged`, `trayView.onOpenChanged` and the Start menu's `Connections` close each other |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
 
-The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StatusButton.qml` (the Status button's glyph strip), `QuickSettingsView.qml` with `QuickTile.qml` and `QuickSlider.qml` (the flyout, its tiles and its sliders: they draw the state and ask `run` for changes, nothing else) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StatusButton.qml` (a button with a strip of glyphs: the Status button, and the tray's `^` with one), `QuickSettingsView.qml` with `QuickTile.qml` and `QuickSlider.qml` (the flyout, its tiles and its sliders: they draw the state and ask `run` for changes, nothing else) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `TrayView.qml` with `TrayCell.qml` (an icon) and `TrayMenu.qml` (an app's menu, drawn from `QsMenuOpener`) and `TrayState.qml` (the system tray's items and the one way to act on one; the only file that imports the SystemTray module), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 
@@ -290,6 +292,22 @@ Turn on `showQuickSettings`. Only you can check these: the test session shares t
 - [ ] On a second monitor, only one monitor's flyout is open at a time.
 - [ ] On a laptop: the battery footer (glyph, percent, "Charging") and the brightness slider (the screen really dims, never to black).
 - [ ] A right click on the Status button opens the Bar menu.
+
+### Tray overflow
+
+Turn on `showTray`. Only you can check these: the test session shares your session bus, so it never clicks an icon or opens an app's menu (it only opens the flyout and looks).
+
+- [ ] The `^` button stands before the Status button (or the clock), pointing up on a bottom Dock, down on a top one, and toward the screen on a left or right one; the Items still fit.
+- [ ] The icons match Omarchy's tray (the same apps, none of the Passive ones); an app that starts, quits or hides its icon appears or goes while the flyout is open.
+- [ ] Left click on an icon activates the app (a window opens or toggles) and closes the flyout; an icon with only a menu shows its menu.
+- [ ] Right click shows the app's own menu in the card: separators, check marks, icons, greyed rows and submenus (the header row goes back a level, then to the icons); choosing an entry does what the app says and closes the flyout; the menu does not stay behind.
+- [ ] Right click on a Wine app's icon (no menu layout) shows the app's own menu at the icon.
+- [ ] Middle click is the app's secondary action; the wheel on an icon scrolls it (a volume applet's, say).
+- [ ] Escape (one menu level, then the flyout), a click outside and a second click on the `^` close it; opening Quick Settings or the Start menu closes it and the reverse; the `tray` command and, once set, `keyTray` toggle it.
+- [ ] With auto-hide on, the Dock stays up while the flyout is open and hides after it closes.
+- [ ] On a second monitor, only one monitor's flyout is open at a time.
+- [ ] With no tray icons it says "No tray icons"; the dark and light schemes and the theme look right, symbolic icons included.
+- [ ] A right click on the `^` opens the Bar menu.
 
 ### Bar menu and settings window
 

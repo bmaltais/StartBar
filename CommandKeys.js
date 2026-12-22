@@ -29,6 +29,7 @@ var COMMANDS = [
   { key: "keyShowDesktop", command: "showDesktop", ipc: "showDesktop", label: "Show desktop", fallback: "super+d" },
   { key: "keyStartMenu", command: "startMenu", ipc: "startMenu", label: "Start menu", fallback: "" },
   { key: "keyQuickSettings", command: "quickSettings", ipc: "quickSettings", label: "Quick Settings", fallback: "", needs: "showQuickSettings" },
+  { key: "keyTray", command: "tray", ipc: "tray", label: "Tray overflow", fallback: "", needs: "showTray" },
   { key: "keySettings", command: "settings", ipc: "settings", label: "Settings", fallback: "" },
 ];
 

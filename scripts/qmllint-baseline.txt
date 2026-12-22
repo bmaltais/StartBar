@@ -38,6 +38,10 @@ Service.qml	unresolved-type	Type rect is used but it is not resolved
 SnapLayouts.qml	unqualified	Style
 StartMenuView.qml	unqualified	Style
 StartMenuView.qml	unqualified	Util
+TrayMenu.qml	unqualified	Style
+TrayMenu.qml	unqualified	Util
+TrayView.qml	unqualified	Style
+TrayView.qml	unqualified	Util
 Service.qml	import	Failed to import qs.Commons. Are your import paths set up properly?
 Service.qml	import	Warnings occurred while importing module "qs.Commons":
 Service.qml	missing-property	Member "Color" not found on type "undefined"

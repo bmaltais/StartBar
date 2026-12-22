@@ -50,7 +50,7 @@ shot() {
 
 echo "smoke: capturing"
 for scheme in theme light dark; do
-  "$dev" set "{\"colorScheme\": \"$scheme\", \"startCommand\": \"builtin\", \"autoHide\": false, \"showStart\": true, \"showClock\": true, \"showQuickSettings\": true, \"position\": \"$position\"}" >/dev/null
+  "$dev" set "{\"colorScheme\": \"$scheme\", \"startCommand\": \"builtin\", \"autoHide\": false, \"showStart\": true, \"showClock\": true, \"showQuickSettings\": true, \"showTray\": true, \"position\": \"$position\"}" >/dev/null
   shot "$scheme-1-dock"
   "$dev" startmenu >/dev/null
   shot "$scheme-2-start-menu"

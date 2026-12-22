@@ -117,6 +117,7 @@ test("search keeps the fields whose label, hint or page match every word, in any
   assert.deepEqual(keysOf("DELAY HIDE"), ["hideDelayMs"]);
   assert.ok(keysOf("clock").includes("showClock"));
   assert.ok(keysOf("quick settings").includes("showQuickSettings"));
+  assert.ok(keysOf("tray").includes("showTray"));
   // a hint is searched too: "thumbnail" only appears in a hint
   assert.ok(keysOf("thumbnail").includes("previewPeek"));
   // a choice's option labels are searched too: "maximized" only labels an option
