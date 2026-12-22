@@ -1,0 +1,180 @@
+// QuickSettings.js: the Status button's glyphs, the flyout's tiles and rows, and the one table of commands.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Q = require("../QuickSettings.js");
+
+const G = Q.GLYPH;
+
+test("every glyph is one Nerd Font code point from the Material Design block, with no image assets", () => {
+  const all = [].concat(...Object.values(G).map((glyph) => (Array.isArray(glyph) ? glyph : [glyph])));
+  assert.ok(all.length >= 30);
+  for (const glyph of all) {
+    assert.equal(Array.from(glyph).length, 1, "one code point");
+    const point = glyph.codePointAt(0);
+    assert.ok(point >= 0xf0001 && point <= 0xf1af0, point.toString(16));
+  }
+});
+
+test("a wired link wins; with no Wi-Fi device and no wire the network is down; Wi-Fi off is its own glyph", () => {
+  assert.equal(Q.networkGlyph({ wired: true, wifiPresent: true, wifiOn: true, signal: 0.9 }), G.ethernet);
+  assert.equal(Q.networkGlyph({ wired: true }), G.ethernet);
+  assert.equal(Q.networkGlyph({}), G.networkDown);
+  assert.equal(Q.networkGlyph(undefined), G.networkDown);
+  assert.equal(Q.networkGlyph({ wifiPresent: false, wifiOn: true, signal: 1 }), G.networkDown);
+  assert.equal(Q.networkGlyph({ wifiPresent: true, wifiOn: false, signal: 1 }), G.wifiOff);
+});
+
+test("Wi-Fi bars follow the signal at 25, 50 and 75 %, and on-but-not-joined has its own glyph", () => {
+  const wifi = (signal) => Q.networkGlyph({ wifiPresent: true, wifiOn: true, signal });
+  assert.equal(wifi(0), G.wifiSignal[0]);
+  assert.equal(wifi(0.24), G.wifiSignal[0]);
+  assert.equal(wifi(0.25), G.wifiSignal[1]);
+  assert.equal(wifi(0.49), G.wifiSignal[1]);
+  assert.equal(wifi(0.5), G.wifiSignal[2]);
+  assert.equal(wifi(0.74), G.wifiSignal[2]);
+  assert.equal(wifi(0.75), G.wifiSignal[3]);
+  assert.equal(wifi(1), G.wifiSignal[3]);
+  assert.equal(wifi(7), G.wifiSignal[3]);
+  for (const none of [-1, undefined, null, NaN, "0.9"]) assert.equal(wifi(none), G.wifiSearching, String(none));
+});
+
+test("the speaker glyph: muted or silent is crossed, then low, medium and high at a third and two thirds", () => {
+  assert.equal(Q.volumeGlyph(0.8, true), G.volumeOff);
+  assert.equal(Q.volumeGlyph(0, false), G.volumeOff);
+  assert.equal(Q.volumeGlyph(-0.5, false), G.volumeOff);
+  assert.equal(Q.volumeGlyph(NaN, false), G.volumeOff);
+  assert.equal(Q.volumeGlyph(undefined, false), G.volumeOff);
+  assert.equal(Q.volumeGlyph(0.01, false), G.volumeLow);
+  assert.equal(Q.volumeGlyph(0.33, false), G.volumeLow);
+  assert.equal(Q.volumeGlyph(1 / 3, false), G.volumeMedium);
+  assert.equal(Q.volumeGlyph(0.66, false), G.volumeMedium);
+  assert.equal(Q.volumeGlyph(2 / 3, false), G.volumeHigh);
+  assert.equal(Q.volumeGlyph(1, false), G.volumeHigh);
+  assert.equal(Q.volumeGlyph(1.5, false), G.volumeHigh);
+});
+
+test("the battery glyph steps by tenths, the charging set has a bolt, and an unknown level is the outline", () => {
+  assert.equal(Q.batteryGlyph(100, false), G.battery[10]);
+  assert.equal(Q.batteryGlyph(95, false), G.battery[9]);
+  assert.equal(Q.batteryGlyph(84, false), G.battery[8]);
+  assert.equal(Q.batteryGlyph(10, false), G.battery[1]);
+  assert.equal(Q.batteryGlyph(9, false), G.battery[0]);
+  assert.equal(Q.batteryGlyph(0, false), G.battery[0]);
+  assert.equal(Q.batteryGlyph(150, false), G.battery[10]);
+  assert.equal(Q.batteryGlyph(-3, false), G.battery[0]);
+  assert.equal(Q.batteryGlyph(84, true), G.batteryCharging[8]);
+  assert.equal(Q.batteryGlyph(100, true), G.batteryCharging[10]);
+  assert.equal(Q.batteryGlyph(3, true), G.batteryCharging[0]);
+  assert.equal(Q.batteryGlyph(NaN, true), G.batteryUnknown);
+  assert.equal(Q.batteryGlyph(undefined, false), G.batteryUnknown);
+  // Charging and discharging draw different glyphs at every tenth that has a bolt variant.
+  for (let tenths = 1; tenths <= 10; tenths++) assert.notEqual(G.battery[tenths], G.batteryCharging[tenths], String(tenths));
+  assert.equal(new Set(G.battery).size, G.battery.length);
+});
+
+test("the Status button always shows the volume, the network when there is one, the battery when present", () => {
+  const ids = (state) => Q.statusGlyphs(state).map((entry) => entry.id);
+  assert.deepEqual(ids({}), ["volume"]);
+  assert.deepEqual(ids(undefined), ["volume"]);
+  assert.deepEqual(ids({ wifiPresent: true }), ["network", "volume"]);
+  assert.deepEqual(ids({ wired: true }), ["network", "volume"]);
+  assert.deepEqual(ids({ wifiPresent: true, batteryPresent: true }), ["network", "volume", "battery"]);
+  assert.deepEqual(ids({ batteryPresent: true }), ["volume", "battery"]);
+});
+
+test("the Status glyphs are the same glyphs the helpers give", () => {
+  const state = { wifiPresent: true, wifiOn: true, signal: 0.6, volume: 0.5, muted: false, batteryPresent: true, batteryPercent: 42, charging: true };
+  assert.deepEqual(Q.statusGlyphs(state), [
+    { id: "network", glyph: G.wifiSignal[2] },
+    { id: "volume", glyph: G.volumeMedium },
+    { id: "battery", glyph: G.batteryCharging[4] },
+  ]);
+  assert.equal(Q.statusGlyphs({ volume: 0.9, muted: true })[0].glyph, G.volumeOff);
+});
+
+test("tiles show only for what the machine has, in order", () => {
+  assert.deepEqual(Q.tiles({ wifiPresent: true, btPresent: true, dnd: 0 }), ["wifi", "bluetooth", "dnd"]);
+  assert.deepEqual(Q.tiles({ wifiPresent: true, btPresent: true, dnd: 1 }), ["wifi", "bluetooth", "dnd"]);
+  assert.deepEqual(Q.tiles({ wifiPresent: false, btPresent: true, dnd: 0 }), ["bluetooth", "dnd"]);
+  assert.deepEqual(Q.tiles({ wifiPresent: true, btPresent: false, dnd: -1 }), ["wifi"]);
+  assert.deepEqual(Q.tiles({ dnd: -1 }), []);
+  assert.deepEqual(Q.tiles({}), []);
+  assert.deepEqual(Q.tiles(undefined), []);
+  assert.deepEqual(Q.tiles({ dnd: "1" }), [], "an unread DND is not a tile");
+});
+
+test("rows: brightness only with a backlight, volume with a sink, the battery footer with a battery", () => {
+  assert.deepEqual(Q.rows({ backlight: 60, volumePresent: true, batteryPresent: true }), ["brightness", "volume", "battery"]);
+  assert.deepEqual(Q.rows({ backlight: 0, volumePresent: true }), ["brightness", "volume"], "a backlight at 0 % is still a backlight");
+  assert.deepEqual(Q.rows({ backlight: -1, volumePresent: true, batteryPresent: false }), ["volume"]);
+  assert.deepEqual(Q.rows({ backlight: -1, batteryPresent: true }), ["battery"]);
+  assert.deepEqual(Q.rows({}), []);
+  assert.deepEqual(Q.rows(undefined), []);
+});
+
+test("percentText rounds, keeps 0..100 and says nothing for an unknown value", () => {
+  assert.equal(Q.percentText(84), "84%");
+  assert.equal(Q.percentText(84.4), "84%");
+  assert.equal(Q.percentText(84.5), "85%");
+  assert.equal(Q.percentText(0), "0%");
+  assert.equal(Q.percentText(0.5 * 100), "50%");
+  assert.equal(Q.percentText(140), "100%");
+  assert.equal(Q.percentText(-4), "0%");
+  for (const unknown of [NaN, undefined, null, "84", Infinity]) assert.equal(Q.percentText(unknown), "", String(unknown));
+});
+
+test("the radios and Do Not Disturb are fixed argvs; a value that is not a boolean runs nothing", () => {
+  assert.deepEqual(Q.command("wifi", true), ["omarchy-network-wifi", "on"]);
+  assert.deepEqual(Q.command("wifi", false), ["omarchy-network-wifi", "off"]);
+  assert.deepEqual(Q.command("bluetooth", true), ["bluetoothctl", "power", "on"]);
+  assert.deepEqual(Q.command("bluetooth", false), ["bluetoothctl", "power", "off"]);
+  assert.deepEqual(Q.command("dnd"), ["omarchy-toggle-notification-silencing"]);
+  assert.deepEqual(Q.command("dnd", "anything; rm -rf /"), ["omarchy-toggle-notification-silencing"], "a toggle takes no value");
+  for (const bad of [undefined, null, 1, 0, "on", "true", {}]) {
+    assert.equal(Q.command("wifi", bad), null, String(bad));
+    assert.equal(Q.command("bluetooth", bad), null, String(bad));
+  }
+});
+
+test("volume: the sink's own, clamped 0..1, two decimals, never above 100 %; mute is a toggle", () => {
+  const set = (value) => ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", value];
+  assert.deepEqual(Q.command("volume", 0.45), set("0.45"));
+  assert.deepEqual(Q.command("volume", 0), set("0.00"));
+  assert.deepEqual(Q.command("volume", 1), set("1.00"));
+  assert.deepEqual(Q.command("volume", 0.456), set("0.46"));
+  assert.deepEqual(Q.command("volume", 3), set("1.00"));
+  assert.deepEqual(Q.command("volume", -2), set("0.00"));
+  assert.deepEqual(Q.command("mute"), ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
+  for (const bad of [NaN, Infinity, -Infinity, undefined, null, "0.5", {}]) assert.equal(Q.command("volume", bad), null, String(bad));
+});
+
+test("brightness: a whole percent of 1..100, never 0, the backlight class only", () => {
+  const set = (value) => ["brightnessctl", "-c", "backlight", "set", value];
+  assert.deepEqual(Q.command("brightness", 60), set("60%"));
+  assert.deepEqual(Q.command("brightness", 60.4), set("60%"));
+  assert.deepEqual(Q.command("brightness", 60.5), set("61%"));
+  assert.deepEqual(Q.command("brightness", 1), set("1%"));
+  assert.deepEqual(Q.command("brightness", 100), set("100%"));
+  assert.deepEqual(Q.command("brightness", 0), set("1%"));
+  assert.deepEqual(Q.command("brightness", -50), set("1%"));
+  assert.deepEqual(Q.command("brightness", 250), set("100%"));
+  for (const bad of [NaN, Infinity, undefined, null, "50"]) assert.equal(Q.command("brightness", bad), null, String(bad));
+});
+
+test("an unknown name runs nothing, including names an object would inherit", () => {
+  for (const name of ["", "reboot", "shutdown", "Wifi", "constructor", "__proto__", "toString", "hasOwnProperty", undefined, null, 5]) {
+    assert.equal(Q.command(name, true), null, String(name));
+  }
+});
+
+test("every argv is plain strings: no shell is involved and no value is spliced into one", () => {
+  const argvs = [
+    Q.command("wifi", true), Q.command("bluetooth", false), Q.command("dnd"), Q.command("mute"),
+    Q.command("volume", 0.5), Q.command("brightness", 50),
+  ];
+  for (const argv of argvs) {
+    assert.ok(Array.isArray(argv) && argv.length >= 1);
+    for (const word of argv) assert.equal(typeof word, "string");
+    assert.ok(!/^(bash|sh|env)$/.test(argv[0]), "never through a shell");
+  }
+});

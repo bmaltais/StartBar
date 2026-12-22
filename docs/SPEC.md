@@ -34,6 +34,7 @@ What StartBar does today. Vocabulary is defined in [CONTEXT.md](../CONTEXT.md); 
 - `alignment`: `left` (default, changed from `center` 2026-10-10) or `center` for the group of Start button and Items.
 - Start button (`showStart`, on) at the start of that group. It runs `startCommand`, which is `builtin` by default and opens the Start menu; any other value is run as a command, such as `omarchy-menu toggle apps` for the Omarchy menu. `startIcon` is `grid` (drawn by the plugin, the default), `omarchy`, `arch`, `linux`, an icon-theme name, or an absolute image path.
 - Clock (`showClock`, off) at the right end.
+- Status button: with `showQuickSettings` on, a strip of glyphs (network, volume, and the battery when there is one) stands before the clock, 4 px from it; it opens the Quick Settings flyout (see "Quick Settings"). It is part of the end block with the clock, and works without the clock.
 - `colorScheme`: `theme` (default) follows Omarchy; `dark` and `light` are fixed palettes. It applies to the bar and everything that rises from it: the Start menu, the menus and the Previews. Tooltips and the settings window always follow the theme.
 
 ## How the Dock behaves
@@ -49,6 +50,8 @@ What StartBar does today. Vocabulary is defined in [CONTEXT.md](../CONTEXT.md); 
 - `position`: `bottom` (default), `top`, `left` or `right`: the edge of each monitor the Dock sits on. Every monitor's Dock takes the same one.
 - On the top edge everything is the mirror image of the bottom: the Reveal Strip spans the top edge (below any space the Omarchy bar reserves there) and the Dock slides down from it; a Preview opens below its Item, sliding down out of the Dock edge; the Item menu and the Bar menu open below the Dock; the Start menu's top edge is just below the Dock; the bar's 1 px border is on its lower edge.
 - Spacing, as on Windows 11: a Preview, the Item menu, the Bar menu and the Start menu all stand `edgeSpacing` (12) px from the bar's edge (not from the Item inside it), the same as the Start menu's side margin when icons are left-aligned (the Start button's padding is `edgeSpacing` too). The Start menu's own distance to the screen's edge is that padding, so the space at its side and above the bar match.
+- The end block: the Status button and the clock, at the far end of the bar. On the bottom and top edges the Status button is before the clock (to its left) with a 4 px gap, the clock at the right end as before; on the left and right edges the Status button is above the clock, with the same gap, the clock at the column's foot. With either one off the other keeps the far end; with both off there is no block. The Items shrink to leave the block's room, as they do for the clock alone.
+- The Quick Settings flyout stands above a bottom Dock and below a top Dock, its right side the panel's margin in from the screen's edge (at the bottom right, as on Windows 11) and `edgeSpacing` (12) px from the bar; beside a left or right Dock it stands `edgeSpacing` px from the bar with its foot level with the end block's foot. It is kept on screen.
 - Chosen in the Bar menu (Position: Top, Left, Right, Bottom) or the settings window; it applies live.
 - On the left or right edge the Dock is a column `barHeight` wide, the full height of the monitor (below any space the Omarchy bar reserves). What is said below of the left edge holds for the right with left and right swapped. The exception is the Bar menu, whose section chevrons point left from the menu's left edge, with the submenu opening on its left. The Start button is at its top, then the Items downward, and the clock, if on, at its foot with the time over a short date (`d MMM`). `alignment` means the top of the column (`left`) or its middle (`center`). The running dots stand in a column on the outer side of each icon (left on the left edge, right on the right), level with it, instead of under it, and Items shrink to fit the column's height as they do a row's width. The Reveal Strip is a `revealStripHeight`-wide band down the left edge, and the Dock slides in from it.
 - Also on the left: a Preview opens to the right of its Item, level with it, and slides out sideways; the Item menu opens to the right of its Item and the Bar menu to the right of the bar, level with the pointer; the Start menu stands beside the bar, its top level with the Start button (`left`) or centred on the screen (`center`). Dragging works along the column: dragging an Item off the bar sideways, by three quarters of an icon, is the drag-out.
@@ -73,6 +76,8 @@ What StartBar does today. Vocabulary is defined in [CONTEXT.md](../CONTEXT.md); 
 - Drag within the Dock: reorder. A pressed Item shrinks a little; once lifted it is drawn a little bigger than the others, and the Items between its slot and the one under it step aside to show where it would land. It stops at the first and last slot while the pointer goes on, and never goes past the Start button. Drag out of the Dock (up or down, off the bar): unpin the Item's App if pinned, otherwise snap back. With Sections the Items are dragged as well, and a drop is a Pin write, not a Placed position: see "Workspace Sections".
 - The Dock never takes keyboard focus. The two exceptions are the Start menu while it is open and the settings window.
 
+- Left click on the Status button opens the Quick Settings flyout on that monitor, and again closes it; a right click on it falls through to the bar and opens the Bar menu as anywhere else. It has no tooltip. Opening the flyout closes the Start menu and opening the Start menu closes the flyout; only one monitor's flyout is open at a time. Escape, a click outside the flyout, or a click on the Status button closes it. With auto-hide on, the Dock stays Revealed while the flyout is open.
+
 ## Start menu
 
 With `startCommand: "builtin"`, the default, the Start button opens StartBar's own menu, anchored above the button (the Omarchy menu always centres on screen and can't be anchored). With centred icons it is centred on the monitor.
@@ -91,6 +96,21 @@ With `startCommand: "builtin"`, the default, the Start button opens StartBar's o
 - Keys with nothing typed: the arrow keys walk the Pinned grid and then Recommended, and Enter launches the selection. In All apps, Up/Down walk the list.
 - Escape backs out one layer at a time: an open overlay menu, the jump grid, the search text, All apps, then the menu itself. Outside hover mode, a click anywhere outside the menu closes it.
 - The menu is part of the Dock's own surface, not a popup window: a popup's keyboard grab needs a recent click inside the plugin's window, which hover-opened and keyboard-opened menus lack, so the compositor would refuse it and keys would go to the focused window. While the menu is open the surface takes exclusive keyboard focus, as Omarchy's own menu does.
+
+## Quick Settings
+
+Specified here ahead of the code (ADR 0005, issue #151): `showQuickSettings` and everything below are added in StartBar 2.1.0 and are not in the code yet. Until then the Dock shows no Status button.
+
+- `showQuickSettings` (off by default) shows the Status button and enables the flyout. Off, nothing below exists and nothing is read.
+- The flyout is a card inside the Dock's own panel, like the Start menu (not a separate window), placed as in "The Dock's position". The card is `Style.space(360)` wide, in the bar's colours (`colorScheme` applies), with the menu radius and shadow.
+- Top, tiles in a 3-column grid, in order: Wi-Fi (with the network's name under it), Bluetooth, Do Not Disturb. A tile is filled with the accent colour when on, and a click switches it. A tile is absent when its source is: no Wi-Fi device, no Bluetooth adapter, or Do Not Disturb cannot be read.
+- Then, in order: a brightness row (only with a backlight), a volume row (the speaker glyph mutes and unmutes, then a slider and the percentage), and a footer with the battery glyph, its percentage and "Charging" (only with a battery).
+- With none of those, the Status button still shows the volume.
+- Reads are taken in process (Quickshell's networking, Bluetooth, PipeWire and UPower modules; Do Not Disturb with `omarchy-shell notifications isDnd` and the backlight with `brightnessctl`, both when the flyout opens and after a change). Every change is one fixed command with an argument list and no shell: Wi-Fi `omarchy-network-wifi on|off`, Bluetooth `bluetoothctl power on|off`, Do Not Disturb `omarchy-toggle-notification-silencing`, volume `wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ N`, mute `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle`, brightness `brightnessctl -c backlight set N%`. The volume stays between 0 and 100 %, the brightness between 1 and 100 %. A change that fails leaves the tile as read.
+- If a module the reads need is missing (a Quickshell update), the Status button and flyout are left out and the rest of the Dock works.
+- Glyphs are Nerd Font code points in the shell's monospace font; the Wi-Fi shows four steps of signal, the speaker four (muted, low, medium, high), the battery tenths with a bolt while charging. No image assets.
+- Keys in the flyout: Tab and the arrows move between tiles and sliders, Space or Return switch a tile, Left and Right on a slider change it by 5 %, Escape closes. A slider sends its value when released and at most every 100 ms while dragged.
+- Opened from the keyboard by `omarchy-shell io.github.bmaltais.startbar quickSettings` on the focused monitor (`closeQuickSettings` closes it) and, with the Command key `keyQuickSettings` (unset by default), by that key.
 
 ## Configuration
 
@@ -156,6 +176,7 @@ A window named "StartBar" in bold over a small-caps "SETTINGS · <version>" line
 - A floating dock style ([ADR 0002](adr/0002-startbar-is-only-a-taskbar.md)), a pinned-only launcher mode, minimise on a second click.
 - Enabling the Dock on some monitors only.
 - In the Start menu: pin folders, Uninstall, web search results and recent files (there is no index of them to read).
+- Tray icons (StatusNotifier items), widgets, a touch spacing mode, a calendar on the clock and a notification centre ([ADR 0005](adr/0005-the-taskbar-shows-quick-settings.md)): the Omarchy bar at the top of the screen has the tray and the clock's calendar. The Status button and its flyout are the only status StartBar adds.
 
 Candidates for later releases, and ideas considered and set aside, are in [IDEAS.md](IDEAS.md).
 
