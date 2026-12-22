@@ -16,16 +16,16 @@ test("every glyph is one Nerd Font code point from the Material Design block, wi
 });
 
 test("a wired link wins; with no Wi-Fi device and no wire the network is down; Wi-Fi off is its own glyph", () => {
-  assert.equal(Q.networkGlyph({ wired: true, wifiPresent: true, wifiOn: true, signal: 0.9 }), G.ethernet);
+  assert.equal(Q.networkGlyph({ wired: true, wifiPresent: true, wifiOn: true, signalStrength: 0.9 }), G.ethernet);
   assert.equal(Q.networkGlyph({ wired: true }), G.ethernet);
   assert.equal(Q.networkGlyph({}), G.networkDown);
   assert.equal(Q.networkGlyph(undefined), G.networkDown);
-  assert.equal(Q.networkGlyph({ wifiPresent: false, wifiOn: true, signal: 1 }), G.networkDown);
-  assert.equal(Q.networkGlyph({ wifiPresent: true, wifiOn: false, signal: 1 }), G.wifiOff);
+  assert.equal(Q.networkGlyph({ wifiPresent: false, wifiOn: true, signalStrength: 1 }), G.networkDown);
+  assert.equal(Q.networkGlyph({ wifiPresent: true, wifiOn: false, signalStrength: 1 }), G.wifiOff);
 });
 
 test("Wi-Fi bars follow the signal at 25, 50 and 75 %, and on-but-not-joined has its own glyph", () => {
-  const wifi = (signal) => Q.networkGlyph({ wifiPresent: true, wifiOn: true, signal });
+  const wifi = (signal) => Q.networkGlyph({ wifiPresent: true, wifiOn: true, signalStrength: signal });
   assert.equal(wifi(0), G.wifiSignal[0]);
   assert.equal(wifi(0.24), G.wifiSignal[0]);
   assert.equal(wifi(0.25), G.wifiSignal[1]);
@@ -83,7 +83,7 @@ test("the Status button always shows the volume, the network when there is one, 
 });
 
 test("the Status glyphs are the same glyphs the helpers give", () => {
-  const state = { wifiPresent: true, wifiOn: true, signal: 0.6, volume: 0.5, muted: false, batteryPresent: true, batteryPercent: 42, charging: true };
+  const state = { wifiPresent: true, wifiOn: true, signalStrength: 0.6, volume: 0.5, muted: false, batteryPresent: true, batteryPercent: 42, charging: true };
   assert.deepEqual(Q.statusGlyphs(state), [
     { id: "network", glyph: G.wifiSignal[2] },
     { id: "volume", glyph: G.volumeMedium },
@@ -177,4 +177,69 @@ test("every argv is plain strings: no shell is involved and no value is spliced 
     for (const word of argv) assert.equal(typeof word, "string");
     assert.ok(!/^(bash|sh|env)$/.test(argv[0]), "never through a shell");
   }
+});
+
+test("Do Not Disturb reads on, off, or unknown (-1) for anything else, including a failed command's empty output", () => {
+  assert.equal(Q.parseDnd("on\n"), 1);
+  assert.equal(Q.parseDnd("off"), 0);
+  assert.equal(Q.parseDnd(" on "), 1);
+  for (const bad of ["", "ON", "error: no such target", null, undefined, 1]) assert.equal(Q.parseDnd(bad), -1, String(bad));
+});
+
+test("brightness reads the first backlight's percentage from brightnessctl's machine output, -1 when there is none", () => {
+  assert.equal(Q.parseBrightness("intel_backlight,backlight,1200,50%,2400\n"), 50);
+  assert.equal(Q.parseBrightness("a,backlight,0,0%,255\nb,backlight,255,100%,255\n"), 0);
+  assert.equal(Q.parseBrightness("a,backlight,255,100%,255"), 100);
+  assert.equal(Q.parseBrightness("a,backlight,1,250%,255"), 100);
+  for (const bad of ["", "\n", "no backlight", "a,backlight,1,x%,255", "a,backlight,1,50,255", null, undefined]) assert.equal(Q.parseBrightness(bad), -1, String(bad));
+});
+
+// The QML side (QuickSettingsState.qml, StatusButton.qml, Service.qml's wiring): nothing here can run under Node, so these read the
+// source for the rules that keep Quick Settings from touching the machine by any road but the argv table.
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.join(__dirname, "..");
+const readQml = (file) => fs.readFileSync(path.join(root, file), "utf8").split("\n").map((line) => line.replace(/\/\/.*$/, "")).join("\n");
+
+test("only QuickSettingsState.qml imports the modules a Quickshell update could remove", () => {
+  const modules = /^\s*import\s+Quickshell\.(Networking|Bluetooth|Services\.Pipewire|Services\.UPower)\b/m;
+  const importing = fs.readdirSync(root).filter((name) => name.endsWith(".qml") && modules.test(readQml(name)));
+  assert.deepEqual(importing, ["QuickSettingsState.qml"]);
+  for (const name of ["Networking", "Bluetooth", "Services.Pipewire", "Services.UPower"]) {
+    assert.ok(readQml("QuickSettingsState.qml").includes("import Quickshell." + name), name);
+  }
+});
+
+test("the new QML never writes to the system in process: no volume, mute, enabled or Wi-Fi assignment", () => {
+  for (const file of ["QuickSettingsState.qml", "StatusButton.qml"]) {
+    const code = readQml(file);
+    assert.deepEqual(code.match(/\.(volume|muted|enabled|wifiEnabled|powered|state)\s*=(?!=)/g) || [], [], file);
+    assert.deepEqual(code.match(/\b(Networking|Bluetooth|Pipewire|UPower)\.\w+\s*=(?!=)/g) || [], [], file);
+  }
+});
+
+test("the state runs only what QuickSettings.command built: execDetached takes that argv and nothing else", () => {
+  const code = readQml("QuickSettingsState.qml");
+  const calls = code.match(/execDetached\([^)]*\)/g) || [];
+  assert.deepEqual(calls, ["execDetached(argv)"]);
+  assert.match(code, /const argv = QuickSettings\.command\(name, value\)\s*\n\s*if \(!argv\) return\s*\n\s*Quickshell\.execDetached\(argv\)/);
+  // the reads are the only other commands, each one fixed
+  const commands = (code.match(/command: \[[^\]]*\]/g) || []).sort();
+  assert.deepEqual(commands, [
+    'command: ["brightnessctl", "-m", "-c", "backlight"]',
+    'command: ["ls", "/sys/class/backlight"]',
+    'command: ["omarchy-shell", "notifications", "isDnd"]',
+  ]);
+});
+
+test("Service.qml loads the state through a Loader that is active only while showQuickSettings is on", () => {
+  const code = readQml("Service.qml");
+  assert.match(code, /Loader \{\s*\n\s*id: quickSettingsLoader\s*\n\s*active: root\.taskbar\.showQuickSettings\s*\n\s*source: "QuickSettingsState\.qml"/);
+  assert.equal((code.match(/QuickSettingsState/g) || []).length, 1);
+});
+
+test("the Status button takes a left click only, so a right click reaches the bar's menu", () => {
+  const code = readQml("StatusButton.qml");
+  assert.match(code, /acceptedButtons: Qt\.LeftButton/);
+  assert.equal((code.match(/MouseArea \{/g) || []).length, 1);
 });

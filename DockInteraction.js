@@ -22,7 +22,7 @@
 // since the pointer leaves both the strip and the Dock then. Each holder has
 // its own flag, so one closing never drops another's hold.
 
-var REVEAL_FLAGS = ["strip", "dock", "bar", "start", "preview", "menu", "barMenu", "startMenu", "drag", "stack"];
+var REVEAL_FLAGS = ["strip", "dock", "bar", "start", "status", "preview", "menu", "barMenu", "startMenu", "drag", "stack"];
 
 function initialReveal() {
   var flags = {};

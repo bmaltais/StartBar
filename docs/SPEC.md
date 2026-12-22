@@ -99,7 +99,7 @@ With `startCommand: "builtin"`, the default, the Start button opens StartBar's o
 
 ## Quick Settings
 
-Specified here ahead of the code (ADR 0005, issue #151): `showQuickSettings` and everything below are added in StartBar 2.1.0 and are not in the code yet. Until then the Dock shows no Status button.
+Specified here ahead of the code (ADR 0005, issue #151): `showQuickSettings` and everything below are added in StartBar 2.1.0. Built so far: the setting, the state it reads and the Status button (a click only marks Quick Settings open for now); the flyout, the keys, the IPC and the Command key are still to come.
 
 - `showQuickSettings` (off by default) shows the Status button and enables the flyout. Off, nothing below exists and nothing is read.
 - The flyout is a card inside the Dock's own panel, like the Start menu (not a separate window), placed as in "The Dock's position". The card is `Style.space(360)` wide, in the bar's colours (`colorScheme` applies), with the menu radius and shadow.

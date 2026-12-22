@@ -153,6 +153,7 @@ function effectiveTaskbar(entry) {
     startCommand: nonBlankStringOr(source.startCommand, DEFAULT_START_COMMAND),
     startIcon: nonBlankStringOr(source.startIcon, DEFAULT_START_ICON),
     showClock: booleanOr(source.showClock, false),
+    showQuickSettings: booleanOr(source.showQuickSettings, false),
     showPreviews: booleanOr(source.showPreviews, true),
     previewWarpPointer: booleanOr(source.previewWarpPointer, true),
     previewPeek: booleanOr(source.previewPeek, true),

@@ -30,7 +30,7 @@ var GLYPH = {
 };
 
 // A bar of Wi-Fi from the signal's strength (0..1) when the Wi-Fi is on and
-// joined to a network (`signal` below 0 or missing: on, not joined).
+// joined to a network (`signalStrength` below 0 or missing: on, not joined).
 var SIGNAL_STEPS = [0.25, 0.5, 0.75];
 // The volume glyph's steps (0..1): under a third, under two thirds, then loud.
 var VOLUME_STEPS = [1 / 3, 2 / 3];
@@ -43,14 +43,14 @@ function clamp(value, low, high) {
   return Math.max(low, Math.min(value, high));
 }
 
-// The network glyph. net: { wired, wifiPresent, wifiOn, signal }. A wired link
+// The network glyph. net: { wired, wifiPresent, wifiOn, signalStrength }. A wired link
 // wins; with no Wi-Fi device and no wire the network is down.
 function networkGlyph(net) {
   var n = net || {};
   if (n.wired) return GLYPH.ethernet;
   if (!n.wifiPresent) return GLYPH.networkDown;
   if (!n.wifiOn) return GLYPH.wifiOff;
-  var signal = number(n.signal);
+  var signal = number(n.signalStrength);
   if (isNaN(signal) || signal < 0) return GLYPH.wifiSearching;
   var step = 0;
   while (step < SIGNAL_STEPS.length && signal >= SIGNAL_STEPS[step]) step++;
@@ -118,6 +118,25 @@ function percentText(percent) {
   return isNaN(p) ? "" : Math.round(clamp(p, 0, 100)) + "%";
 }
 
+// Do Not Disturb from `omarchy-shell notifications isDnd` ("on" or "off"):
+// 1, 0, or -1 when the output is anything else (the command failed).
+function parseDnd(text) {
+  var t = String(text === undefined || text === null ? "" : text).trim();
+  if (t === "on") return 1;
+  if (t === "off") return 0;
+  return -1;
+}
+
+// The backlight's percentage from `brightnessctl -m -c backlight` (one line per
+// device: "name,class,current,NN%,max"), the first device's; -1 when there is
+// none or the line does not read.
+function parseBrightness(text) {
+  var line = String(text === undefined || text === null ? "" : text).split("\n")[0];
+  var field = line.split(",")[3];
+  var match = field === undefined ? null : /^\s*(\d{1,3})%\s*$/.exec(field);
+  return match ? clamp(parseInt(match[1], 10), 0, 100) : -1;
+}
+
 // The one table of writes. Returns the argv to run for `name`, or null for a
 // name that is not here or a value that does not fit it (nothing is run then).
 //   wifi, bluetooth: value true (on) or false (off)
@@ -159,6 +178,8 @@ if (typeof module !== "undefined" && module.exports) {
     tiles: tiles,
     rows: rows,
     percentText: percentText,
+    parseDnd: parseDnd,
+    parseBrightness: parseBrightness,
     command: command,
   };
 }

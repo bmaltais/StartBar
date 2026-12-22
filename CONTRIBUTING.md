@@ -102,9 +102,10 @@ It is one long file. Search for these names:
 | `rowFeed`, `reorder` | Each panel's Rows (`DockRows.qml`) and the workspace reorder a label drop starts (`ReorderRunner.qml`) |
 | `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
 | `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
+| `quickSettingsLoader`, `statusButton`, `quickSettingsScreen` | Quick Settings: the Loader that loads `QuickSettingsState.qml` only while `showQuickSettings` is on, the Status button before the clock (placed by `panel.geo.status`), and the monitor whose Quick Settings is open |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
 
-The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StatusButton.qml` (the Status button's glyph strip) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 

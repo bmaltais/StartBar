@@ -34,6 +34,7 @@ import "DockMonitors.js" as DockMonitors
 import "DockShowDesktop.js" as DockShowDesktop
 import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
+import "QuickSettings.js" as QuickSettings
 import "DockSectionActions.js" as DockSectionActions
 import "DockFold.js" as DockFold
 import "DockSectionDrag.js" as DockSectionDrag
@@ -862,6 +863,26 @@ Item {
   // Asked (by IPC) to toggle or close the Start menu on one monitor; each
   // monitor's panel owns a menu and answers only for its own screen.
   signal startMenuRequested(string screenName, string action)
+
+  // Quick Settings (docs/SPEC.md "Quick Settings"). With `showQuickSettings` on, the state it reads (QuickSettingsState.qml)
+  // loads here, and only here: a Quickshell module that is missing fails this Loader and nothing else, and the Status
+  // button then stays away. `quickSettingsScreen` is the monitor whose Quick Settings is open ("" none): one at a time.
+  // There is no flyout yet; the click only toggles this.
+  property string quickSettingsScreen: ""
+  readonly property var quickSettingsState: quickSettingsLoader.status === Loader.Ready ? quickSettingsLoader.item : null
+  readonly property bool quickSettingsReady: root.quickSettingsState !== null
+  onQuickSettingsReadyChanged: {
+    if (!root.quickSettingsReady) root.quickSettingsScreen = ""
+  }
+  onQuickSettingsScreenChanged: {
+    if (root.quickSettingsScreen !== "" && root.quickSettingsReady) root.quickSettingsState.refresh()
+  }
+
+  Loader {
+    id: quickSettingsLoader
+    active: root.taskbar.showQuickSettings
+    source: "QuickSettingsState.qml"
+  }
 
   function focusedScreenName() {
     var screen = root.focusedScreen()
@@ -2282,6 +2303,7 @@ Item {
         Region { item: dockRow }
         Region { item: startButton }
         Region { item: clock }
+        Region { item: statusButton }
         Region { item: startMenu }
         Region { item: startDismiss }
       }
@@ -2305,6 +2327,8 @@ Item {
       // is the Start button's, so the two match.
       readonly property real edgePad: root.taskbar.edgeSpacing
       readonly property real popupGap: panel.edgePad
+      // The Status button's size for DockGeometry (zero while it is not shown).
+      readonly property var statusRect: ({ visible: statusButton.visible, width: statusButton.width, height: statusButton.height })
       readonly property var geo: DockGeometry.layout({
         position: root.taskbar.position,
         alignment: root.taskbar.alignment,
@@ -2317,6 +2341,7 @@ Item {
         edgePad: panel.edgePad,
         start: { size: startButton.width },
         clock: { visible: clock.visible, width: clock.width, height: clock.height },
+        status: panel.statusRect,
         row: { width: dockRow.width, height: dockRow.height },
       })
 
@@ -2425,8 +2450,8 @@ Item {
         property var model: DockInteraction.initialReveal()
         readonly property bool revealed: revealState.model.revealed
 
-        // `name` is one of strip, dock, bar, start, preview, menu, barMenu,
-        // startMenu, drag.
+        // `name` is one of strip, dock, bar, start, status, preview, menu,
+        // barMenu, startMenu, drag, stack.
         function set(name, value) {
           revealState.apply(DockInteraction.setRevealFlag(revealState.model, name, value))
         }
@@ -2601,6 +2626,27 @@ Item {
         }
       }
 
+      // The Status button before the clock (the end block, DockGeometry.js): the network, volume and battery as glyphs. Its
+      // size is what the mask and layout see, zero while hidden. A left click opens Quick Settings (no flyout yet).
+      StatusButton {
+        id: statusButton
+        visible: root.taskbar.showQuickSettings && root.quickSettingsReady
+        width: visible ? implicitWidth : 0
+        height: visible ? implicitHeight : 0
+        x: panel.geo.status.x
+        y: panel.geo.status.y
+        glyphs: root.quickSettingsReady ? QuickSettings.statusGlyphs(root.quickSettingsState) : []
+        fg: root.colForeground
+        hover: Util.alpha(root.colForeground, 0.22)
+        fontFamily: Style.font.family
+        glyphSize: Math.max(14, Math.min(20, Math.round(root.taskbar.barHeight * 0.38)))
+        vertical: panel.edge.vertical
+        open: root.quickSettingsScreen === panel.screen.name
+        // The bar's hover handler does not see this button (a sibling, like the Start button's), so it holds the bar itself.
+        onHoveredChanged: revealState.set("status", statusButton.hovered)
+        onClicked: root.quickSettingsScreen = statusButton.open ? "" : panel.screen.name
+      }
+
       // The rows this Dock draws (DockRows.qml): today's Items, or with
       // `workspaceSections` its monitor's Sections.
       DockRows {
@@ -2743,6 +2789,7 @@ Item {
           edgePad: panel.edgePad,
           start: { size: startButton.width },
           clock: { visible: clock.visible, width: clock.width, height: clock.height },
+          status: panel.statusRect,
         })
         readonly property int iconSize: DockGeometry.iconSize(Object.assign({ rows: dockRow.slotRows }, dockRow.fitOpts))
         readonly property int itemWidth: iconSize + pad
