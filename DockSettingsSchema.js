@@ -36,6 +36,8 @@ function settingsSchema() {
         { key: "opacity", label: "Bar opacity", type: "slider", min: 0, max: 1, step: 0.05, enabledWhen: { key: "transparent", is: false } },
         { key: "showClock", label: "Clock", type: "bool" },
         { key: "showQuickSettings", label: "Quick Settings", type: "bool", hint: "Network, volume and battery icons before the clock" },
+        { key: "showTaskView", label: "Task View button", type: "bool", hint: "A button after Start that runs the command below; hidden while the command is empty" },
+        { key: "taskViewCommand", label: "Task View command", type: "text", hint: "A shell command, e.g. omarchy-shell shell toggle io.github.bmaltais.omaview; empty hides the button", enabledWhen: { key: "showTaskView", is: true } },
         { key: "showTray", label: "Tray overflow", type: "bool", hint: "A ^ button at the right end that opens the system tray's icons" },
         { key: "showWorkspaceBadge", label: "Workspace badge", type: "bool", hint: "Workspace number or name over each icon" },
         { key: "autoHide", label: "Auto-hide", type: "bool", hint: "Hide the bar until the pointer rests on the bottom edge" },

@@ -77,7 +77,7 @@ The rules live in pure JavaScript modules with no Quickshell imports, so they ru
 | `StartMenu.js` | The Start menu: opening and closing, Hover mode, search, selection, Escape, Start Pin reorder |
 | `StartMenuApps.js` | The Start menu's app lists: search results (`filterApps`), the A-Z groups and jump letters, and saved Pins and recents mapped to installed Apps (`catalog`, `resolveApps`) |
 | `StartPlaces.js` | The Places the Start menu lists: the user's XDG folders or a `startPlaces` setting |
-| `StartMenuActions.js` | The rows the Start menu's overlays offer (`overlayRows`), the account's name and the command that opens a Place |
+| `StartMenuActions.js` | The rows the Start menu's overlays offer (`overlayRows`), the account's name, the command that opens a Place and the argv that runs a command of the user's (`shellArgv`: `startCommand` and `taskViewCommand` both) |
 | `SnapLayouts.js` | Snap layouts: the layouts a Window's picker shows (`layoutsFor`), the Window the Super+Z key means (`windowAt`), and what a picked zone does (`plan`: maximize, reshape tiles, swap tiles or snap a floating Window, with or without filling the other zones). `DockSnap.snapCommand` turns a plan into the command |
 | `PopupDismiss.js` | When the Item menu closes because the pointer left it (the settle time after the grab, entered, the leave timer), and when the snap popup does (`farOutside`) |
 
@@ -104,10 +104,11 @@ It is one long file. Search for these names:
 | `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
 | `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
 | `quickSettingsLoader`, `statusButton`, `quickSettings`, `quickDismiss`, `quickSettingsScreen` | Quick Settings: the Loader that loads `QuickSettingsState.qml` only while `showQuickSettings` is on, the Status button before the clock (placed by `panel.geo.status`), the flyout (`QuickSettingsView.qml`, placed by `DockPlacement.quickSettings`), its outside-click catcher, and the monitor whose Quick Settings is open (`toggleQuickSettings`; one at a time; opening it closes the Start menu and the reverse) |
+| `taskViewButton` | The Task View button (`TaskViewButton.qml`) between the Start button and the Items: shown by `DockConfig.taskViewShown`, runs `taskViewCommand` through `StartMenuActions.shellArgv` on a click; its size feeds `DockGeometry` as `taskView` |
 | `trayLoader`, `trayButton`, `trayView`, `trayDismiss`, `trayScreen` | The tray overflow: the Loader that loads `TrayState.qml` only while `showTray` is on, the `^` button before the Status button (a `StatusButton` with one chevron, placed by `panel.geo.tray`), the flyout (`TrayView.qml`, placed by `DockPlacement.trayFlyout`, centred over the `^`), its outside-click catcher, and the monitor whose flyout is open. `quickSettings.onOpenChanged`, `trayView.onOpenChanged` and the Start menu's `Connections` close each other |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
 
-The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `FlyoutMotion.qml` (a flyout's slide and fade in and out), `ReorderRunner.qml`, `StatusButton.qml` (a button with a strip of glyphs: the Status button, and the tray's `^` with one), `QuickSettingsView.qml` with `QuickTile.qml` and `QuickSlider.qml` (the flyout, its tiles and its sliders: they draw the state and ask `run` for changes, nothing else) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `TrayView.qml` with `TrayCell.qml` (an icon) and `TrayMenu.qml` (an app's menu, drawn from `QsMenuOpener`) and `TrayState.qml` (the system tray's items and the one way to act on one; the only file that imports the SystemTray module), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `FlyoutMotion.qml` (a flyout's slide and fade in and out), `ReorderRunner.qml`, `StatusButton.qml` (a button with a strip of glyphs: the Status button, and the tray's `^` with one), `TaskViewButton.qml` (the Task View button: one glyph, `clicked`; it runs nothing itself), `QuickSettingsView.qml` with `QuickTile.qml` and `QuickSlider.qml` (the flyout, its tiles and its sliders: they draw the state and ask `run` for changes, nothing else) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `TrayView.qml` with `TrayCell.qml` (an icon) and `TrayMenu.qml` (an app's menu, drawn from `QsMenuOpener`) and `TrayState.qml` (the system tray's items and the one way to act on one; the only file that imports the SystemTray module), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 
@@ -292,6 +293,15 @@ Turn on `showQuickSettings`. Only you can check these: the test session shares t
 - [ ] On a second monitor, only one monitor's flyout is open at a time.
 - [ ] On a laptop: the battery footer (glyph, percent, "Charging") and the brightness slider (the screen really dims, never to black).
 - [ ] A right click on the Status button opens the Bar menu.
+
+### Task View button
+
+Turn on `showTaskView` and set `taskViewCommand`.
+
+- [ ] The button (two overlapping windows) stands right after the Start button and before the first Item, on a bottom, top, left and right Dock, with the Start button first; centred and left alignment both keep the group together, and the Items still fit.
+- [ ] A click runs the command (try `touch /tmp/taskview-clicked`, or your overview plugin's toggle); a right click opens the Bar menu.
+- [ ] With an empty command, or `showTaskView` off, the button is gone and the Items move back; the settings row's hint says what to enter.
+- [ ] The hover and press look matches the Start button's in the theme, dark and light schemes; with auto-hide on, resting on the button keeps the Dock up.
 
 ### Tray overflow
 

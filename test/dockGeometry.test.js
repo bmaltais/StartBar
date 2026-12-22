@@ -470,3 +470,75 @@ test("every edge keeps the tray button inside the bar's thickness and clear of t
     assert.ok(rowEnd <= (e.vertical ? l.tray.y : l.tray.x), position);
   }
 });
+
+// --- The Task View button, after the Start button (docs/SPEC.md "Task View button") ---
+
+const taskView = () => ({ size: 42 });
+
+test("bottom: the Task View button stands 4 px after the Start button and 4 px before the Items, which move over by its room", () => {
+  const before = G.layout(opts("bottom"));
+  const l = G.layout(opts("bottom", { taskView: taskView() }));
+  assert.equal(l.start.x, before.start.x);
+  assert.equal(l.taskView.x, l.start.x + l.start.width + 4);
+  assert.equal(l.row.x, l.taskView.x + l.taskView.width + 4);
+  assert.equal(l.row.x, before.row.x + 42 + 4);
+  assert.equal(l.taskView.y, l.start.y);
+});
+
+test("a column stacks the Task View button under the Start button, above the Items, on both side edges", () => {
+  for (const position of ["left", "right"]) {
+    const l = G.layout(opts(position, { taskView: taskView() }));
+    assert.equal(l.taskView.y, l.start.y + l.start.height + 4);
+    assert.equal(l.row.y, l.taskView.y + l.taskView.height + 4);
+    assert.equal(l.taskView.x, l.start.x);
+  }
+});
+
+test("top keeps the Task View button on the bar's own side, in line with the Start button", () => {
+  const l = G.layout(opts("top", { taskView: taskView() }));
+  assert.equal(l.taskView.y, l.start.y);
+  assert.equal(l.taskView.x, l.start.x + l.start.width + 4);
+});
+
+test("centred icons centre the Start button, the Task View button and the Items together", () => {
+  const l = G.layout(opts("bottom", { alignment: "center", taskView: taskView() }));
+  const group = (l.row.x + l.row.width) - l.start.x;
+  assert.equal(l.start.x, (1920 - group) / 2);
+});
+
+test("without the Task View button, or at size 0, nothing else moves", () => {
+  const plain = G.layout(opts("bottom"));
+  for (const extra of [{}, { taskView: { size: 0 } }]) {
+    const l = G.layout(opts("bottom", extra));
+    assert.deepEqual(Object.assign({}, l, { taskView: plain.taskView }), Object.assign({}, plain, { taskView: plain.taskView }));
+    assert.equal(l.taskView.width, 0);
+  }
+});
+
+test("a Task View button with no Start button leads on its own", () => {
+  const l = G.layout(opts("bottom", { start: { size: 0 }, taskView: taskView() }));
+  assert.equal(l.taskView.x, 12);
+  assert.equal(l.row.x, 12 + 42 + 4);
+});
+
+test("the Task View button's room moves the hold's bounds and shrinks the icons that fit", () => {
+  const base = opts("bottom", { edgePad: 0, iconSize: 48, pad: 16, spacing: 2, panelWidth: 300, clock: { visible: false, width: 0, height: 0 }, rows: [item("a"), item("b"), item("c"), item("d"), item("e")] });
+  const withButton = Object.assign({}, base, { taskView: taskView() });
+  assert.equal(G.rowBounds(withButton).min, G.rowBounds(base).min + 46);
+  assert.equal(G.rowBounds(withButton).max, G.rowBounds(base).max);
+  assert.ok(G.iconSize(withButton) < G.iconSize(base));
+});
+
+test("every edge keeps the Task View button inside the bar's thickness and clear of the Start button and the Items", () => {
+  for (const position of G.POSITIONS) {
+    const o = opts(position, { taskView: taskView() });
+    const l = G.layout(o);
+    const along = (r) => (l.vertical ? [r.y, r.y + r.height] : [r.x, r.x + r.width]);
+    const across = (r) => (l.vertical ? [r.x, r.x + r.width] : [r.y, r.y + r.height]);
+    const bar = across(l.bar);
+    const [a0, a1] = across(l.taskView);
+    assert.ok(a0 >= bar[0] && a1 <= bar[1], position + ": inside the bar across it");
+    assert.ok(along(l.start)[1] <= along(l.taskView)[0], position + ": after Start");
+    assert.ok(along(l.taskView)[1] <= along(l.row)[0], position + ": before the Items");
+  }
+});

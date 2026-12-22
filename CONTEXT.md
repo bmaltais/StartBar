@@ -128,6 +128,12 @@ _Avoid_: control center, action center, settings panel, panel (the panel is the 
 With `showTray` on, the `^` button before the Status button (the Tray button) and the flyout it opens: the system tray's icons (StatusNotifier items, minus the Passive ones) in a grid, each clicked to activate it or to show the app's own menu, drawn in the same card. It is drawn inside the Dock's own panel, like the Start menu and Quick Settings, and never open with either.
 _Avoid_: system tray area, notification area, hidden icons, tray (alone: it can be read as the Omarchy bar's tray), flyout in user-facing text
 
+## Task View
+
+**Task View button**:
+With `showTaskView` on and a `taskViewCommand` set, the button right after the Start button (two overlapping windows) that runs that command; with no command it is hidden. It runs whatever the command is, so StartBar does not know what opens: an overview plugin, a script.
+_Avoid_: desktops button, overview (that is what a command may open, not the button)
+
 ## Dock states
 
 **Revealed**:

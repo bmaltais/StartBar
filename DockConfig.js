@@ -152,6 +152,8 @@ function effectiveTaskbar(entry) {
     showStart: booleanOr(source.showStart, true),
     startCommand: nonBlankStringOr(source.startCommand, DEFAULT_START_COMMAND),
     startIcon: nonBlankStringOr(source.startIcon, DEFAULT_START_ICON),
+    showTaskView: booleanOr(source.showTaskView, false),
+    taskViewCommand: nonBlankStringOr(source.taskViewCommand, ""),
     showClock: booleanOr(source.showClock, false),
     showQuickSettings: booleanOr(source.showQuickSettings, false),
     showTray: booleanOr(source.showTray, false),
@@ -179,6 +181,13 @@ function effectiveTaskbar(entry) {
     taskbar[CommandKeys.COMMANDS[c].key] = CommandKeys.valueOr(source[CommandKeys.COMMANDS[c].key], CommandKeys.COMMANDS[c].fallback);
   }
   return taskbar;
+}
+
+// Whether the Task View button is on the bar: the setting is on and there is a command for it to run (docs/SPEC.md "Task View
+// button"). There is no built-in command, so an empty one hides the button.
+function taskViewShown(taskbar) {
+  return !!taskbar && taskbar.showTaskView === true && typeof taskbar.taskViewCommand === "string"
+    && taskbar.taskViewCommand.trim().length > 0;
 }
 
 // null means "use the Omarchy theme"; otherwise a fixed palette in the same
@@ -378,6 +387,7 @@ if (typeof module !== "undefined" && module.exports) {
     applyIntent: applyIntent,
     intentChanges: intentChanges,
     schemeColors: schemeColors,
+    taskViewShown: taskViewShown,
     resolveStartIcon: resolveStartIcon,
     settingsSchema: settingsSchema,
   };
