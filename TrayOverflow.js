@@ -57,14 +57,21 @@ function pressAction(button, item) {
   return "";
 }
 
-// How an item's menu is shown, as Omarchy's own tray does (Quickshell's platform menu needs a QApplication, which a plugin
-// cannot ask for):
+// How an item's menu is shown. Quickshell's own platform menu (`SystemTrayItem.display`, `QsMenuAnchor`) needs a QApplication, which
+// a plugin cannot ask for (ADR 0006 D3), so it is never called; Omarchy's own tray draws the same way for a menu it can read:
 //   "list"    the item publishes a D-Bus menu: the flyout draws its entries (QsMenuOpener);
-//   "display" it has a menu but no D-Bus layout: the app draws its own at a point (item.display);
-//   "script"  it has no menu to read (Wine apps): `omarchy-tray-context-menu <id>` asks the app to draw its own.
+//   "script"  it has no menu to read (Wine apps, or a menu with no layout): `omarchy-tray-context-menu <id>` asks the app to draw
+//             its own.
 function menuMode(item) {
-  if (!item || !item.hasMenu) return "script";
-  return item.menu ? "list" : "display";
+  return item && item.hasMenu && item.menu ? "list" : "script";
+}
+
+// Whether a click on the app's menu is acted on, `nowMs` after the menu (or one of its levels) was drawn at `openedAtMs`: not for
+// `settleMs` after, because the rows land under a pointer that has not moved and the second click of a double-click would choose
+// whatever is there (or go back to the icons and activate an app). A clock that went backwards is not trusted: also false.
+function clickAllowed(nowMs, openedAtMs, settleMs) {
+  var elapsed = Number(nowMs) - Number(openedAtMs);
+  return isFinite(elapsed) && elapsed >= Number(settleMs);
 }
 
 // The command that asks a menu-less item to draw its own menu, or null when it has no id. An argument list, never a shell line:
@@ -106,6 +113,7 @@ if (typeof module !== "undefined" && module.exports) {
     gridSize: gridSize,
     pressAction: pressAction,
     menuMode: menuMode,
+    clickAllowed: clickAllowed,
     contextMenuCommand: contextMenuCommand,
     iconSource: iconSource,
     iconSymbolic: iconSymbolic,

@@ -8,7 +8,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
-import Quickshell
 import qs.Commons
 import "TrayOverflow.js" as TrayOverflow
 import "DockPlacement.js" as DockPlacement
@@ -63,38 +62,42 @@ Item {
   x: view.place.x
   y: view.place.y
 
-  onOpenChanged: {
+  // Back to the icons: the menu's openers are torn down before the item they read, as Omarchy's tray does (Tray.qml `resetTrayMenu`).
+  function closeMenu() {
+    menu.reset()
     view.menuItem = null
+  }
+
+  onOpenChanged: {
+    view.closeMenu()
     if (view.open) Qt.callLater(function () { view.forceActiveFocus() })
   }
 
   // An app that removes its icon while its menu is open: back to the icons.
   onItemsChanged: {
-    if (view.menuItem && !TrayOverflow.listed(view.items, view.menuItem)) view.menuItem = null
+    if (view.menuItem && !TrayOverflow.listed(view.items, view.menuItem)) view.closeMenu()
   }
 
   // What a click on an icon does (TrayOverflow.pressAction); the app's menu is shown as TrayOverflow.menuMode says.
-  function press(item, button, cell) {
+  function press(item, button) {
     if (!view.tray) return
     const action = TrayOverflow.pressAction(button, item)
     if (action === "activate" || action === "secondaryActivate") {
       view.tray.run(item, action)
       view.closeRequested()
     } else if (action === "menu") {
-      view.showMenu(item, cell)
+      view.showMenu(item)
     }
   }
 
-  function showMenu(item, cell) {
-    const mode = TrayOverflow.menuMode(item)
-    if (mode === "list") {
+  function showMenu(item) {
+    if (TrayOverflow.menuMode(item) === "list") {
       view.menuItem = item
       return
     }
     // The app draws its own menu: this flyout steps aside first, so it holds neither the keyboard nor the pointer.
-    const where = cell.mapToItem(null, cell.width / 2, cell.height / 2)
     view.closeRequested()
-    view.tray.run(item, mode === "display" ? "display" : "contextMenu", view.QsWindow.window, where.x, where.y)
+    view.tray.run(item, "contextMenu")
   }
 
   Keys.onPressed: function (event) {
@@ -152,7 +155,7 @@ Item {
             iconSize: Style.space(22)
             colText: view.colText
             colHover: view.colHover
-            onClicked: function (button) { view.press(icon.modelData, button, icon) }
+            onClicked: function (button) { view.press(icon.modelData, button) }
             onScrolled: function (delta) { if (view.tray) view.tray.scroll(icon.modelData, delta) }
           }
         }
@@ -180,7 +183,7 @@ Item {
         colHover: view.colHover
         colSurface: view.colSurface
         fontFamily: Style.font.family
-        onBack: view.menuItem = null
+        onBack: view.closeMenu()
         onDone: view.closeRequested()
       }
     }

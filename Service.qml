@@ -2370,6 +2370,8 @@ Item {
       readonly property bool quickOpen: root.quickSettingsReady && root.quickSettingsScreen === panel.screen.name
       readonly property var statusRect: ({ visible: statusButton.visible, width: statusButton.width, height: statusButton.height })
       // The tray overflow's "^" button, the same, and whether this monitor's flyout is the open one.
+      // A button's rectangle in the panel's coordinates (width 0 while it is hidden), for QuickSettings.dismissOpens.
+      function boundsOf(button) { return { x: button.x, y: button.y, width: button.width, height: button.height } }
       readonly property bool trayOpen: root.trayReady && root.trayScreen === panel.screen.name
       readonly property var trayRect: ({ visible: trayButton.visible, width: trayButton.width, height: trayButton.height })
       readonly property var geo: DockGeometry.layout({
@@ -4151,9 +4153,10 @@ Item {
           acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
           onPressed: function (mouse) {
             root.quickSettingsScreen = ""
-            // A press on the Start button closes the flyout and opens the Start menu in the same click.
-            const rect = { x: startButton.x, y: startButton.y, width: startButton.width, height: startButton.height }
-            if (QuickSettings.dismissOpensStart({ x: mouse.x, y: mouse.y }, rect)) startMenu.send({ type: "buttonClick" })
+            // A press on the Start button or the tray's "^" closes the flyout and opens that one in the same click.
+            const hit = QuickSettings.dismissOpens({ x: mouse.x, y: mouse.y }, { start: panel.boundsOf(startButton), tray: panel.boundsOf(trayButton) })
+            if (hit === "start") startMenu.send({ type: "buttonClick" })
+            else if (hit === "tray") root.toggleTray(panel.screen.name)
           }
         }
       }
@@ -4200,8 +4203,9 @@ Item {
           acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
           onPressed: function (mouse) {
             root.trayScreen = ""
-            const rect = { x: startButton.x, y: startButton.y, width: startButton.width, height: startButton.height }
-            if (QuickSettings.dismissOpensStart({ x: mouse.x, y: mouse.y }, rect)) startMenu.send({ type: "buttonClick" })
+            const hit = QuickSettings.dismissOpens({ x: mouse.x, y: mouse.y }, { start: panel.boundsOf(startButton), status: panel.boundsOf(statusButton) })
+            if (hit === "start") startMenu.send({ type: "buttonClick" })
+            else if (hit === "status") root.toggleQuickSettings(panel.screen.name)
           }
         }
       }

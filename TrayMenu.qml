@@ -30,8 +30,12 @@ Item {
   readonly property int depth: box.stack.length
   readonly property string title: box.depth > 0 ? box.stack[box.depth - 1].title : String(box.item ? (box.item.title || box.item.id || "") : "")
   readonly property var entries: box.depth > 0 ? box.stack[box.depth - 1].opener.children : rootOpener.children
-  // Rows are ignored for a beat after a level changes: the new rows land under a pointer that has not moved.
-  property bool settling: false
+  // Clicks are ignored for a beat after the menu or a level is drawn (TrayOverflow.clickAllowed): the new rows land under a pointer
+  // that has not moved, and the second click of a double-click would choose one.
+  readonly property int settleMs: 250
+  property double drawnAt: 0
+  function clickable() { return TrayOverflow.clickAllowed(Date.now(), box.drawnAt, box.settleMs) }
+  function drawn() { box.drawnAt = Date.now() }
 
   readonly property int rowHeight: Style.space(30)
   implicitWidth: Style.space(232)
@@ -47,20 +51,16 @@ Item {
     QsMenuOpener {}
   }
 
-  Timer {
-    id: settle
-    interval: 250
-    onTriggered: box.settling = false
+  onItemChanged: {
+    box.reset()
+    if (box.item) box.drawn()
   }
-
-  onItemChanged: box.reset()
 
   function reset() {
     flick.contentY = 0
     const openers = box.stack
     box.stack = []
     for (let i = openers.length - 1; i >= 0; i--) openers[i].opener.destroy()
-    box.settling = false
   }
 
   function enter(entry, title) {
@@ -68,8 +68,7 @@ Item {
     if (!opener) return
     flick.contentY = 0
     box.stack = box.stack.concat([{ opener: opener, title: title }])
-    box.settling = true
-    settle.restart()
+    box.drawn()
   }
 
   // One level up, or back to the icons from the root level.
@@ -82,8 +81,7 @@ Item {
     box.stack = box.stack.slice(0, box.depth - 1)
     top.opener.destroy()
     flick.contentY = 0
-    box.settling = true
-    settle.restart()
+    box.drawn()
   }
 
   Component.onDestruction: box.reset()
@@ -127,7 +125,9 @@ Item {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: box.leave()
+      onClicked: {
+        if (box.clickable()) box.leave()
+      }
     }
   }
 
@@ -244,7 +244,7 @@ Item {
             enabled: !row.modelData.isSeparator && row.modelData.enabled
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: {
-              if (box.settling) return
+              if (!box.clickable()) return
               if (row.modelData.hasChildren) {
                 box.enter(row.modelData, String(row.modelData.text || ""))
               } else {

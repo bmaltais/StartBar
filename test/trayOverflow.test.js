@@ -66,12 +66,23 @@ test("left activates, middle is the secondary action, right shows the menu; an i
   assert.equal(T.pressAction("left", null), "activate");
 });
 
-test("an item's menu is drawn from its D-Bus menu, by the app at a point, or by the app on request", () => {
+test("an item's menu is drawn from its D-Bus menu, or the app is asked to draw its own (never SystemTrayItem.display, which needs a QApplication)", () => {
   assert.equal(T.menuMode({ hasMenu: true, menu: {} }), "list");
-  assert.equal(T.menuMode({ hasMenu: true, menu: null }), "display");
+  assert.equal(T.menuMode({ hasMenu: true, menu: null }), "script");
   assert.equal(T.menuMode({ hasMenu: false, menu: null }), "script");
   assert.equal(T.menuMode({ hasMenu: false, menu: {} }), "script");
   assert.equal(T.menuMode(null), "script");
+});
+
+test("a click on the app's menu waits for the settle time after it was drawn, and a clock that went backwards is not trusted", () => {
+  assert.equal(T.clickAllowed(1000, 1000, 250), false, "the double-click's second click");
+  assert.equal(T.clickAllowed(1249, 1000, 250), false);
+  assert.equal(T.clickAllowed(1250, 1000, 250), true);
+  assert.equal(T.clickAllowed(5000, 1000, 250), true);
+  assert.equal(T.clickAllowed(5000, 0, 250), true, "never drawn yet");
+  assert.equal(T.clickAllowed(900, 1000, 250), false, "clock went back");
+  assert.equal(T.clickAllowed(NaN, 1000, 250), false);
+  assert.equal(T.clickAllowed(5000, undefined, 250), false);
 });
 
 test("the context-menu command is an argument list with the item's id as one argument, and nothing for no id", () => {
@@ -161,4 +172,21 @@ test("an app's strings are drawn as plain text and its icons only through iconSo
     }
   }
   assert.match(readQml("TrayCell.qml"), /readonly property string source: TrayOverflow\.iconSource\(/);
+});
+
+test("every click in the app's menu is gated by the settle rule, and the menu is marked drawn when an item is set", () => {
+  const code = readQml("TrayMenu.qml");
+  assert.match(code, /function clickable\(\) \{ return TrayOverflow\.clickAllowed\(Date\.now\(\), box\.drawnAt, box\.settleMs\) \}/);
+  assert.match(code, /onItemChanged: \{\s*\n\s*box\.reset\(\)\s*\n\s*if \(box\.item\) box\.drawn\(\)/);
+  assert.match(code, /headerMouse[\s\S]*?onClicked: \{\s*\n\s*if \(box\.clickable\(\)\) box\.leave\(\)/);
+  assert.match(code, /rowMouse[\s\S]*?onClicked: \{\s*\n\s*if \(!box\.clickable\(\)\) return/);
+  assert.equal((code.match(/box\.drawn\(\)/g) || []).length, 3, "root, a level entered, a level left");
+});
+
+test("the view tears the menu's openers down before it clears the item they read, and never calls display()", () => {
+  const view = readQml("TrayView.qml");
+  assert.match(view, /function closeMenu\(\) \{\s*\n\s*menu\.reset\(\)\s*\n\s*view\.menuItem = null\s*\n\s*\}/);
+  assert.equal((view.match(/view\.menuItem = null/g) || []).length, 1, "only closeMenu clears it");
+  assert.equal((view.match(/view\.closeMenu\(\)/g) || []).length, 3, "open/close, items changed, back");
+  assert.equal(/\bdisplay\b/.test(readQml("TrayState.qml")), false);
 });

@@ -209,6 +209,16 @@ function dismissOpensStart(point, rect) {
   return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 }
 
+// The button a press lands on while a flyout is open, so one click switches flyouts: `rects` maps a name to the button's { x, y, width,
+// height } (width 0 when hidden); the answer is that name, or "" when the press is on none of them.
+function dismissOpens(point, rects) {
+  var all = rects || {};
+  for (var name in all) {
+    if (dismissOpensStart(point, all[name])) return name;
+  }
+  return "";
+}
+
 function tileLabel(name) {
   return TILE_LABEL[name] || "";
 }
@@ -320,6 +330,7 @@ if (typeof module !== "undefined" && module.exports) {
     sliderValue: sliderValue,
     wifiSignal: wifiSignal,
     dismissOpensStart: dismissOpensStart,
+    dismissOpens: dismissOpens,
     tileLabel: tileLabel,
     tileOn: tileOn,
     tileGlyph: tileGlyph,
