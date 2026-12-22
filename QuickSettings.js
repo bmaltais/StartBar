@@ -144,7 +144,8 @@ function parseBrightness(text) {
 
 // The one table of writes. Returns the argv to run for `name`, or null for a
 // name that is not here or a value that does not fit it (nothing is run then).
-//   wifi, bluetooth: value true (on) or false (off)
+//   wifi, bluetooth: value true (on) or false (off). Bluetooth goes through Omarchy's omarchy-bluetooth-power, which moves the
+//                    rfkill soft block (remembered across reboots); `bluetoothctl power on` fails while that block is set.
 //   dnd, mute:       no value, a toggle
 //   volume:          0..1 (clamped), at most 100 % even where the sink allows more
 //   brightness:      1..100 (rounded and clamped; never 0, which would black the screen)
@@ -155,7 +156,7 @@ function command(name, value) {
     case "wifi":
       return typeof value === "boolean" ? ["omarchy-network-wifi", onOff] : null;
     case "bluetooth":
-      return typeof value === "boolean" ? ["bluetoothctl", "power", onOff] : null;
+      return typeof value === "boolean" ? ["omarchy-bluetooth-power", onOff] : null;
     case "dnd":
       return ["omarchy-toggle-notification-silencing"];
     case "mute":
@@ -178,6 +179,35 @@ function command(name, value) {
 var TILE_LABEL = { wifi: "Wi-Fi", bluetooth: "Bluetooth", dnd: "Do not disturb" };
 var SEND_INTERVAL = 100; // ms between the changes a slider sends while it is dragged
 var SLIDER_STEP = 5;     // percent a Left or Right key moves a slider
+
+// A slider's percent (0..100, what QuickSlider emits) as the value `command` takes for `name`: the volume's is 0..1, the
+// brightness's is the percent itself and never under 1 (0 would black the screen). null for a name with no slider or a percent
+// that is not a number, so nothing runs.
+function sliderValue(name, percent) {
+  var p = number(percent);
+  if (isNaN(p)) return null;
+  if (name === "volume") return clamp(p, 0, 100) / 100;
+  if (name === "brightness") return clamp(p, 1, 100);
+  return null;
+}
+
+// The Wi-Fi's signal (0..1; -1 when not joined) from the joined network's reported strength (`joined`: the network, or null) and
+// whether the device says it is connected. A network that reads 0 or has no number is unknown, not "the weakest bar": it, and a
+// device that is connected with no network object (a hidden SSID, an OWE transition), read as half strength.
+function wifiSignal(joined, strength, deviceConnected) {
+  var s = number(strength);
+  if (joined) return isNaN(s) || s <= 0 ? 0.5 : clamp(s, 0, 1);
+  return deviceConnected ? 0.5 : -1;
+}
+
+// Whether a press at `point` ({ x, y }, in the panel's coordinates) while the flyout is open lands on the Start button (`rect`:
+// { x, y, width, height }, width 0 when it is hidden), so that one click closes the flyout and opens the Start menu.
+function dismissOpensStart(point, rect) {
+  var p = point || {};
+  var r = rect || {};
+  if (!(r.width > 0) || !(r.height > 0) || !isFinite(p.x) || !isFinite(p.y)) return false;
+  return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
+}
 
 function tileLabel(name) {
   return TILE_LABEL[name] || "";
@@ -229,11 +259,12 @@ function stepPercent(percent, direction) {
 
 // Dragging a slider sends a change at most every SEND_INTERVAL ms and always on release.
 // st: { last } (-Infinity at the start of a drag); ev: { type: "move" | "release", now }.
-// Returns { state, send }: whether to send the slider's value now.
+// Returns { state, send, wait }: whether to send the slider's value now and, when not, the ms after which the value held
+// back is to be sent if nothing newer replaces it (a key's autorepeat sends at this rate too, not once per repeat).
 function dragSend(st, ev) {
   var last = st && typeof st.last === "number" ? st.last : -Infinity;
   var send = ev.type === "release" || ev.now - last >= SEND_INTERVAL;
-  return { state: { last: send ? ev.now : last }, send: send };
+  return { state: { last: send ? ev.now : last }, send: send, wait: send ? 0 : Math.max(0, SEND_INTERVAL - (ev.now - last)) };
 }
 
 // Keyboard focus in the flyout. order: [{ id, kind }] top to bottom (the tiles, then the
@@ -286,6 +317,9 @@ if (typeof module !== "undefined" && module.exports) {
     parseDnd: parseDnd,
     parseBrightness: parseBrightness,
     command: command,
+    sliderValue: sliderValue,
+    wifiSignal: wifiSignal,
+    dismissOpensStart: dismissOpensStart,
     tileLabel: tileLabel,
     tileOn: tileOn,
     tileGlyph: tileGlyph,

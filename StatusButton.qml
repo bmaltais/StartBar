@@ -21,7 +21,8 @@ Item {
   property bool vertical: false
   // True while the flyout is open: the pressed look.
   property bool open: false
-  readonly property bool hovered: hoverHandler.hovered
+  // False while hidden, so a hover that was in progress when the button hid is let go (the bar's reveal flag is cleared).
+  readonly property bool hovered: hoverHandler.hovered && button.visible
 
   signal clicked
 

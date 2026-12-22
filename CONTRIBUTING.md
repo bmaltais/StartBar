@@ -280,6 +280,9 @@ Turn on `showQuickSettings`. Only you can check these: the test session shares t
 
 - [ ] The Status button's glyphs follow real changes: the Wi-Fi's bars (and off), the speaker (muted, low, high), Bluetooth and sound changed from Omarchy's own panels.
 - [ ] Each tile really switches its radio or Do Not Disturb, and Omarchy's Do Not Disturb indicator follows; the Wi-Fi tile shows the network's name.
+- [ ] Bluetooth: turn it off in Omarchy's Bluetooth panel, then on from the tile; and off from the tile, then on in the panel. Both directions work (the tile never gets stuck), the glyph follows, and the state you leave it in survives a reboot.
+- [ ] Brightness: dragging the slider to the middle sets about half brightness (not 1 %); holding Left on it steps smoothly and the screen follows.
+- [ ] While the flyout is open, one click on the Start button closes it and opens the Start menu.
 - [ ] The volume slider and the speaker (mute) change real loudness; dragging is smooth, and Left or Right on it steps 5 %.
 - [ ] The flyout looks right and stands at the bottom right above the bar (and below a top Dock, beside a side Dock), in the dark and light schemes and with the theme.
 - [ ] Escape, a click outside and a second click on the Status button close it; opening the Start menu closes it and the reverse; the `quickSettings` command and, once set, `keyQuickSettings` toggle it.

@@ -126,14 +126,66 @@ test("percentText rounds, keeps 0..100 and says nothing for an unknown value", (
 test("the radios and Do Not Disturb are fixed argvs; a value that is not a boolean runs nothing", () => {
   assert.deepEqual(Q.command("wifi", true), ["omarchy-network-wifi", "on"]);
   assert.deepEqual(Q.command("wifi", false), ["omarchy-network-wifi", "off"]);
-  assert.deepEqual(Q.command("bluetooth", true), ["bluetoothctl", "power", "on"]);
-  assert.deepEqual(Q.command("bluetooth", false), ["bluetoothctl", "power", "off"]);
+  assert.deepEqual(Q.command("bluetooth", true), ["omarchy-bluetooth-power", "on"]);
+  assert.deepEqual(Q.command("bluetooth", false), ["omarchy-bluetooth-power", "off"]);
   assert.deepEqual(Q.command("dnd"), ["omarchy-toggle-notification-silencing"]);
   assert.deepEqual(Q.command("dnd", "anything; rm -rf /"), ["omarchy-toggle-notification-silencing"], "a toggle takes no value");
   for (const bad of [undefined, null, 1, 0, "on", "true", {}]) {
     assert.equal(Q.command("wifi", bad), null, String(bad));
     assert.equal(Q.command("bluetooth", bad), null, String(bad));
   }
+});
+
+test("Bluetooth goes through Omarchy's own power helper, never bluetoothctl (a soft-blocked radio cannot be powered by it)", () => {
+  for (const value of [true, false]) assert.equal(Q.command("bluetooth", value)[0], "omarchy-bluetooth-power");
+  assert.deepEqual(Q.command("bluetooth", true), ["omarchy-bluetooth-power", "on"]);
+});
+
+test("a slider's percent becomes the value its command takes: brightness as is (never under 1), volume as 0..1", () => {
+  const argv = (name, percent) => Q.command(name, Q.sliderValue(name, percent));
+  const brightness = (value) => ["brightnessctl", "-c", "backlight", "set", value];
+  const volume = (value) => ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", value];
+  assert.deepEqual(argv("brightness", 50), brightness("50%"));
+  assert.deepEqual(argv("volume", 50), volume("0.50"));
+  assert.deepEqual(argv("brightness", 100), brightness("100%"));
+  assert.deepEqual(argv("volume", 100), volume("1.00"));
+  assert.deepEqual(argv("volume", 0), volume("0.00"));
+  for (const low of [0, 0.4, -10]) assert.deepEqual(argv("brightness", low), brightness("1%"), `brightness ${low}`);
+  for (let percent = 0; percent <= 100; percent++) {
+    assert.ok(Q.sliderValue("brightness", percent) >= 1, `brightness ${percent}`);
+    assert.ok(Math.abs(Q.sliderValue("volume", percent) - percent / 100) < 1e-9, `volume ${percent}`);
+  }
+  for (const bad of [NaN, undefined, null, "50", Infinity]) {
+    assert.equal(Q.sliderValue("brightness", bad), null, String(bad));
+    assert.equal(Q.sliderValue("volume", bad), null, String(bad));
+  }
+  for (const name of ["wifi", "mute", "", "constructor", undefined]) assert.equal(Q.sliderValue(name, 50), null, String(name));
+});
+
+test("a joined network that reports no strength (0) reads as unknown, not the weakest bar", () => {
+  const joined = {};
+  assert.equal(Q.wifiSignal(joined, 0, true), 0.5);
+  assert.equal(Q.wifiSignal(joined, NaN, true), 0.5);
+  assert.equal(Q.wifiSignal(joined, undefined, true), 0.5);
+  assert.equal(Q.wifiSignal(joined, 0.3, true), 0.3);
+  assert.equal(Q.wifiSignal(joined, 1.4, true), 1);
+  assert.equal(Q.wifiSignal(null, -1, true), 0.5, "connected with no network object");
+  assert.equal(Q.wifiSignal(null, -1, false), -1, "not joined");
+  const bars = (signal) => Q.networkGlyph({ wifiPresent: true, wifiOn: true, signalStrength: signal });
+  assert.notEqual(bars(Q.wifiSignal(joined, 0, true)), Q.GLYPH.wifiSignal[0]);
+  assert.notEqual(bars(Q.wifiSignal(joined, 0, true)), Q.GLYPH.wifiSearching);
+});
+
+test("a press on the Start button while the flyout is open opens Start; one elsewhere only closes the flyout", () => {
+  const start = { x: 4, y: 1000, width: 42, height: 42 };
+  assert.equal(Q.dismissOpensStart({ x: 10, y: 1010 }, start), true);
+  assert.equal(Q.dismissOpensStart({ x: 4, y: 1000 }, start), true);
+  assert.equal(Q.dismissOpensStart({ x: 46, y: 1010 }, start), false, "right edge is outside");
+  assert.equal(Q.dismissOpensStart({ x: 10, y: 999 }, start), false);
+  assert.equal(Q.dismissOpensStart({ x: 800, y: 500 }, start), false);
+  assert.equal(Q.dismissOpensStart({ x: 10, y: 1010 }, { x: 4, y: 1000, width: 0, height: 0 }), false, "a hidden Start button");
+  assert.equal(Q.dismissOpensStart(undefined, start), false);
+  assert.equal(Q.dismissOpensStart({ x: 10, y: 1010 }, undefined), false);
 });
 
 test("volume: the sink's own, clamped 0..1, two decimals, never above 100 %; mute is a toggle", () => {
@@ -226,9 +278,9 @@ test("the state runs only what QuickSettings.command built: execDetached takes t
   // the reads are the only other commands, each one fixed
   const commands = (code.match(/command: \[[^\]]*\]/g) || []).sort();
   assert.deepEqual(commands, [
-    'command: ["brightnessctl", "-m", "-c", "backlight"]',
     'command: ["ls", "/sys/class/backlight"]',
-    'command: ["omarchy-shell", "notifications", "isDnd"]',
+    'command: ["timeout", "-k", "1", "2", "brightnessctl", "-m", "-c", "backlight"]',
+    'command: ["timeout", "-k", "1", "2", "omarchy-shell", "notifications", "isDnd"]',
   ]);
 });
 
@@ -242,6 +294,28 @@ test("the Status button takes a left click only, so a right click reaches the ba
   const code = readQml("StatusButton.qml");
   assert.match(code, /acceptedButtons: Qt\.LeftButton/);
   assert.equal((code.match(/MouseArea \{/g) || []).length, 1);
+});
+
+test("the read commands run under `timeout`, so a hung one cannot stop every later refresh", () => {
+  const code = readQml("QuickSettingsState.qml");
+  assert.match(code, /command: \["timeout", "-k", "1", "2", "omarchy-shell", "notifications", "isDnd"\]/);
+  assert.match(code, /command: \["timeout", "-k", "1", "2", "brightnessctl", "-m", "-c", "backlight"\]/);
+  assert.match(code, /signalStrength: QuickSettings\.wifiSignal\(/);
+});
+
+test("a hidden Status button is not hovered, so the bar's reveal flag cannot stick", () => {
+  assert.match(readQml("StatusButton.qml"), /readonly property bool hovered: hoverHandler\.hovered && button\.visible/);
+});
+
+test("the flyout asks for a slider's value through QuickSettings.sliderValue, not a bare division", () => {
+  const code = readQml("QuickSettingsView.qml");
+  assert.match(code, /QuickSettings\.sliderValue\(name, percent\)/);
+  assert.doesNotMatch(code, /percent \/ 100/);
+});
+
+test("a click on the Start button while the flyout is open goes through dismissOpensStart", () => {
+  const code = readQml("Service.qml");
+  assert.match(code, /QuickSettings\.dismissOpensStart\(\{ x: mouse\.x, y: mouse\.y \}, rect\)\) startMenu\.send\(\{ type: "buttonClick" \}\)/);
 });
 
 // --- The flyout's pure logic ---
@@ -300,6 +374,26 @@ test("a drag sends at most every 100 ms and always on release", () => {
   assert.equal(Q.dragSend(undefined, { type: "move", now: 5 }).send, true);
 });
 
+test("a held key (~25 repeats a second) is throttled like a drag, and the value held back says when to send it", () => {
+  let st = { last: -Infinity };
+  let sent = 0;
+  let held = 0;
+  for (let now = 0; now < 1000; now += 40) {
+    const out = Q.dragSend(st, { type: "move", now });
+    st = out.state;
+    if (out.send) sent++;
+    else {
+      held++;
+      assert.ok(out.wait > 0 && out.wait <= Q.SEND_INTERVAL, `wait ${out.wait}`);
+    }
+  }
+  assert.ok(sent <= 1000 / Q.SEND_INTERVAL + 1, `${sent} sends in a second`);
+  assert.ok(held > 0);
+  assert.equal(Q.dragSend({ last: 0 }, { type: "move", now: 30 }).wait, 70);
+  assert.equal(Q.dragSend({ last: 0 }, { type: "move", now: 100 }).wait, 0);
+  assert.equal(Q.dragSend({ last: 0 }, { type: "release", now: 30 }).wait, 0);
+});
+
 test("keyboard focus: Tab wraps, arrows move through the tile grid then the sliders", () => {
   const order = [
     { id: "wifi", kind: "tile" }, { id: "bluetooth", kind: "tile" }, { id: "dnd", kind: "tile" },
@@ -346,7 +440,7 @@ test("the flyout draws the state and asks `run` for changes: it starts no proces
   }
   const view = readQml("QuickSettingsView.qml");
   const runs = (view.match(/\.run\([^)]*\)/g) || []).sort();
-  assert.deepEqual(runs, ['.run("mute")', ".run(action.name, action.value)", ".run(name, percent / 100)"].sort());
+  assert.deepEqual(runs, ['.run("mute")', ".run(action.name, action.value)", ".run(name, value)"].sort());
 });
 
 test("Service.qml wires the flyout: IPC, one monitor, the Start menu exclusion, the keyboard, the mask and the Dock hold", () => {

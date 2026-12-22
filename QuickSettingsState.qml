@@ -27,8 +27,9 @@ QtObject {
   readonly property bool wifiPresent: !!state.wifiDevice
   readonly property bool wifiOn: Networking.wifiEnabled
   readonly property bool wired: !!(state.wiredDevice && state.wiredDevice.connected)
-  // A device that says it is connected while no network object is (a hidden SSID, an OWE transition) reads as half strength.
-  readonly property real signalStrength: state.joined ? state.joined.signalStrength : (state.wifiDevice && state.wifiDevice.connected ? 0.5 : -1)
+  // A strength of 0 on a joined network, and a device that says it is connected while no network object is (a hidden SSID, an
+  // OWE transition), read as half strength: unknown, not the weakest bar (QuickSettings.wifiSignal).
+  readonly property real signalStrength: QuickSettings.wifiSignal(state.joined, state.joined ? state.joined.signalStrength : -1, !!(state.wifiDevice && state.wifiDevice.connected))
   readonly property string ssid: state.joined && state.joined.name ? String(state.joined.name).substring(0, 64) : ""
 
   // Bluetooth.
@@ -93,7 +94,8 @@ QtObject {
 
   // The tools are read-only here. `omarchy-shell notifications isDnd` answers "on" or "off".
   property Process dndRead: Process {
-    command: ["omarchy-shell", "notifications", "isDnd"]
+    // `timeout` so a hung omarchy-shell cannot keep `running` true and stop every later refresh (2 s, then killed).
+    command: ["timeout", "-k", "1", "2", "omarchy-shell", "notifications", "isDnd"]
     stdout: StdioCollector {
       onStreamFinished: state.dnd = QuickSettings.parseDnd(text)
     }
@@ -117,7 +119,7 @@ QtObject {
   }
 
   property Process brightnessRead: Process {
-    command: ["brightnessctl", "-m", "-c", "backlight"]
+    command: ["timeout", "-k", "1", "2", "brightnessctl", "-m", "-c", "backlight"]
     stdout: StdioCollector {
       onStreamFinished: state.backlight = QuickSettings.parseBrightness(text)
     }

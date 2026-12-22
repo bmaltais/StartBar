@@ -4096,7 +4096,12 @@ Item {
         MouseArea {
           anchors.fill: parent
           acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-          onPressed: root.quickSettingsScreen = ""
+          onPressed: function (mouse) {
+            root.quickSettingsScreen = ""
+            // A press on the Start button closes the flyout and opens the Start menu in the same click.
+            const rect = { x: startButton.x, y: startButton.y, width: startButton.width, height: startButton.height }
+            if (QuickSettings.dismissOpensStart({ x: mouse.x, y: mouse.y }, rect)) startMenu.send({ type: "buttonClick" })
+          }
         }
       }
 

@@ -1,6 +1,6 @@
 // A row of the Quick Settings flyout: a glyph, a slider and its percentage (docs/SPEC.md "Quick Settings"). The brightness and volume
-// rows are this. It sends a change (`changeRequested`, 0..100) on every key step, at most every SEND_INTERVAL ms while dragging
-// (QuickSettings.dragSend) and once on release; what the system then reports comes back through `value`. The glyph is a button
+// rows are this. It sends a change (`changeRequested`, 0..100) at most every SEND_INTERVAL ms while dragging or while a key repeats
+// (QuickSettings.dragSend; the last value held back goes out when the interval is over) and once on release; what the system then reports comes back through `value`. The glyph is a button
 // when `glyphClickable` (the volume row's mute toggle).
 pragma ComponentBehavior: Bound
 import QtQuick
@@ -39,12 +39,27 @@ Item {
     settle.restart()
     const out = QuickSettings.dragSend(slider.throttle, { type: type, now: Date.now() })
     slider.throttle = out.state
-    if (out.send) slider.changeRequested(percent)
+    if (out.send) {
+      trailing.stop()
+      slider.changeRequested(percent)
+    } else {
+      trailing.interval = Math.max(1, out.wait)
+      trailing.restart()
+    }
   }
 
-  // A Left or Right key: one step from what is shown.
+  // A Left or Right key: one step from what is shown. A held key repeats ~25 times a second, so it is throttled like a drag.
   function step(direction) {
-    slider.request(QuickSettings.stepPercent(slider.shown, direction), "release")
+    slider.request(QuickSettings.stepPercent(slider.shown, direction), "move")
+  }
+
+  // Sends the value a throttled change held back, once the interval since the last send is over.
+  Timer {
+    id: trailing
+    onTriggered: {
+      slider.throttle = { last: Date.now() }
+      slider.changeRequested(slider.pending)
+    }
   }
 
   Timer {

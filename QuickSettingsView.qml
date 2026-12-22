@@ -84,7 +84,8 @@ Item {
   }
 
   function setLevel(name, percent) {
-    if (view.quick) view.quick.run(name, percent / 100)
+    const value = QuickSettings.sliderValue(name, percent)
+    if (view.quick && value !== null) view.quick.run(name, value)
   }
 
   Keys.onPressed: function (event) {
