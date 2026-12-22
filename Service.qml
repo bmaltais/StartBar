@@ -4168,6 +4168,7 @@ Item {
         z: 50
         quick: root.quickSettingsState
         open: panel.quickOpen
+        motionMs: root.slideDurationMs
         edge: panel.edge
         panelWidth: panel.width
         panelHeight: panel.height
@@ -4210,16 +4211,17 @@ Item {
         }
       }
 
-      // The tray overflow flyout (TrayView.qml), placed above the Dock's end block by the rule Quick Settings' flyout uses.
+      // The tray overflow flyout (TrayView.qml), centred over the `^` button by DockPlacement.trayFlyout.
       TrayView {
         id: trayView
         z: 50
         tray: root.trayState
         open: panel.trayOpen
+        motionMs: root.slideDurationMs
         edge: panel.edge
         panelWidth: panel.width
         panelHeight: panel.height
-        block: DockPlacement.union([panel.geo.tray, panel.geo.status, panel.geo.clock])
+        button: panel.geo.tray
         barHeight: root.taskbar.barHeight
         margin: startMenu.menuMargin
         gap: panel.popupGap

@@ -21,6 +21,7 @@ Item {
   // QuickSettingsState.qml's object, null while it is not loaded.
   property var quick: null
   property bool open: false
+  property int motionMs: 150          // the slide in and out (FlyoutMotion.qml)
   required property var edge          // DockGeometry.edge(): which edge of the screen the Dock is on
   required property real panelWidth
   required property real panelHeight
@@ -50,15 +51,25 @@ Item {
   // The focused id, "" until a key is pressed; the ring is drawn only then.
   property string current: ""
 
-  width: view.open ? Style.space(360) : 0
-  height: view.open ? content.implicitHeight + view.pad * 2 : 0
-  visible: view.open
+  // The card's size always; this Item's own size (the panel's input region) only while open, so a flyout fading out takes no click.
+  readonly property real cardWidth: Style.space(360)
+  readonly property real cardHeight: content.implicitHeight + view.pad * 2
+  width: view.open ? view.cardWidth : 0
+  height: view.open ? view.cardHeight : 0
+  visible: motion.present
   focus: view.open
+
+  FlyoutMotion {
+    id: motion
+    open: view.open
+    edge: view.edge
+    durationMs: view.motionMs
+  }
 
   readonly property var place: DockPlacement.quickSettings({
     edge: view.edge,
     block: view.block,
-    size: { width: Style.space(360), height: content.implicitHeight + view.pad * 2 },
+    size: { width: view.cardWidth, height: view.cardHeight },
     panel: { width: view.panelWidth, height: view.panelHeight },
     barHeight: view.barHeight,
     margin: view.margin,
@@ -116,7 +127,6 @@ Item {
   }
 
   RectangularShadow {
-    visible: view.open
     anchors.fill: card
     radius: card.radius
     blur: view.shadowSize
@@ -126,7 +136,11 @@ Item {
 
   Rectangle {
     id: card
-    anchors.fill: parent
+    x: motion.dx
+    y: motion.dy
+    width: view.cardWidth
+    height: view.cardHeight
+    opacity: motion.progress
     radius: view.cardRadius
     color: view.colSurface
     border.width: Style.normalBorderWidth

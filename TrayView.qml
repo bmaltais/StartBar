@@ -1,4 +1,4 @@
-// The tray overflow flyout (docs/SPEC.md "Tray overflow"; ADR 0006): a card above the Dock's end block with the system tray's icons
+// The tray overflow flyout (docs/SPEC.md "Tray overflow"; ADR 0006): a card centred over the `^` button with the system tray's icons
 // as a grid, the "^" of Windows. A left click activates an item (or shows its menu when it has only one), a right click shows the
 // app's own menu in the same card (TrayMenu.qml), a middle click is the item's secondary action and the wheel scrolls it. An empty
 // tray says so. It is an Item of the panel, like Quick Settings' flyout, not a window: the panel claims the keyboard while it is
@@ -18,10 +18,11 @@ Item {
   // TrayState.qml's object, null while it is not loaded.
   property var tray: null
   property bool open: false
+  property int motionMs: 150          // the slide in and out (FlyoutMotion.qml)
   required property var edge          // DockGeometry.edge(): which edge of the screen the Dock is on
   required property real panelWidth
   required property real panelHeight
-  property var block: ({ x: 0, y: 0, width: 0, height: 0 })  // the Dock's end block (the tray button, the Status button, the clock)
+  property var button: ({ x: 0, y: 0, width: 0, height: 0 }) // the `^` button
   property real barHeight: 0
   property real margin: 0
   property real gap: 0
@@ -45,15 +46,26 @@ Item {
   readonly property real innerWidth: view.inMenu ? menu.implicitWidth : Math.max(view.grid.width, Style.space(150))
   readonly property real innerHeight: view.inMenu ? menu.implicitHeight : (view.items.length > 0 ? view.grid.height : emptyText.implicitHeight)
 
-  width: view.open ? view.innerWidth + view.pad * 2 : 0
-  height: view.open ? view.innerHeight + view.pad * 2 : 0
-  visible: view.open
+  // The card's size always; this Item's own size (the panel's input region) only while open, so a flyout fading out takes no click.
+  readonly property real cardWidth: view.innerWidth + view.pad * 2
+  readonly property real cardHeight: view.innerHeight + view.pad * 2
+  width: view.open ? view.cardWidth : 0
+  height: view.open ? view.cardHeight : 0
+  visible: motion.present
   focus: view.open
 
-  readonly property var place: DockPlacement.quickSettings({
+  FlyoutMotion {
+    id: motion
+    open: view.open
+    edge: view.edge
+    durationMs: view.motionMs
+  }
+
+  // Centred over the `^` button (DockPlacement.trayFlyout); Quick Settings' flyout stays right-aligned.
+  readonly property var place: DockPlacement.trayFlyout({
     edge: view.edge,
-    block: view.block,
-    size: { width: view.innerWidth + view.pad * 2, height: view.innerHeight + view.pad * 2 },
+    button: view.button,
+    size: { width: view.cardWidth, height: view.cardHeight },
     panel: { width: view.panelWidth, height: view.panelHeight },
     barHeight: view.barHeight,
     margin: view.margin,
@@ -68,10 +80,15 @@ Item {
     view.menuItem = null
   }
 
+  // Back to the icons when it opens, and once it has faded out (not before: the card would change size while it goes).
   onOpenChanged: {
-    view.closeMenu()
-    if (view.open) Qt.callLater(function () { view.forceActiveFocus() })
+    if (view.open) {
+      view.closeMenu()
+      Qt.callLater(function () { view.forceActiveFocus() })
+    }
   }
+  readonly property bool gone: !motion.present
+  onGoneChanged: if (view.gone) view.closeMenu()
 
   // An app that removes its icon while its menu is open: back to the icons.
   onItemsChanged: {
@@ -109,7 +126,6 @@ Item {
   }
 
   RectangularShadow {
-    visible: view.open
     anchors.fill: card
     radius: card.radius
     blur: view.shadowSize
@@ -119,7 +135,11 @@ Item {
 
   Rectangle {
     id: card
-    anchors.fill: parent
+    x: motion.dx
+    y: motion.dy
+    width: view.cardWidth
+    height: view.cardHeight
+    opacity: motion.progress
     radius: view.cardRadius
     color: view.colSurface
     border.width: Style.normalBorderWidth

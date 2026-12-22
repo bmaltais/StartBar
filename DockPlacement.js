@@ -96,8 +96,7 @@ function startMenu(opts) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
-// Where the Quick Settings flyout's card goes, and the tray overflow's (the same
-// rule: both rise from the end block). opts: { edge, block { x, y, width,
+// Where the Quick Settings flyout's card goes (the tray overflow's is `trayFlyout`, below). opts: { edge, block { x, y, width,
 // height } (the end block: the tray button, the Status button and the clock,
 // from DockGeometry's `tray`, `status` and `clock`), size { width, height }, panel { width, height },
 // barHeight, margin, gap }. It stands above a bottom Dock, below a top one, with
@@ -118,6 +117,20 @@ function quickSettings(opts) {
     y = e.top ? opts.barHeight + opts.gap : Math.max(margin, panel.height - opts.barHeight - size.height - opts.gap);
   }
   return { x: Math.round(x), y: Math.round(y) };
+}
+
+// Where the tray overflow's card goes: the same distance from the bar as Quick Settings' flyout, but centred on the `^` button
+// (opts.button { x, y, width, height }, DockGeometry's `tray`) as the Windows 11 overflow is: along the bar over it on a bottom or
+// top Dock, level with its middle on a side Dock. It is kept `margin` inside the panel at both ends. opts is quickSettings'
+// with `button` in place of `block`.
+function trayFlyout(opts) {
+  var b = opts.button;
+  var at = quickSettings({ edge: opts.edge, block: b, size: opts.size, panel: opts.panel, barHeight: opts.barHeight, margin: opts.margin, gap: opts.gap });
+  var size = opts.size;
+  var panel = opts.panel;
+  if (opts.edge.vertical) at.y = clamp(b.y + b.height / 2 - size.height / 2, opts.margin, panel.height - size.height - opts.margin);
+  else at.x = clamp(b.x + b.width / 2 - size.width / 2, opts.margin, panel.width - size.width - opts.margin);
+  return { x: Math.round(at.x), y: Math.round(at.y) };
 }
 
 // The rectangle that holds every visible one of `rects` ({ x, y, width, height }, one with no
@@ -149,6 +162,7 @@ if (typeof module !== "undefined" && module.exports) {
     startMenuRoom: startMenuRoom,
     startMenu: startMenu,
     quickSettings: quickSettings,
+    trayFlyout: trayFlyout,
     union: union,
   };
 }

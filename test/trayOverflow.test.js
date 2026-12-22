@@ -187,6 +187,6 @@ test("the view tears the menu's openers down before it clears the item they read
   const view = readQml("TrayView.qml");
   assert.match(view, /function closeMenu\(\) \{\s*\n\s*menu\.reset\(\)\s*\n\s*view\.menuItem = null\s*\n\s*\}/);
   assert.equal((view.match(/view\.menuItem = null/g) || []).length, 1, "only closeMenu clears it");
-  assert.equal((view.match(/view\.closeMenu\(\)/g) || []).length, 3, "open/close, items changed, back");
+  assert.equal((view.match(/view\.closeMenu\(\)/g) || []).length, 4, "open, gone (faded out), items changed, back");
   assert.equal(/\bdisplay\b/.test(readQml("TrayState.qml")), false);
 });

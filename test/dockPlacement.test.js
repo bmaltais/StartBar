@@ -138,14 +138,55 @@ test("beside a side Dock the Quick Settings flyout's foot is level with the end 
   assert.deepEqual(quickSettings("right"), { x: 1920 - 50 - 360 - gap, y: 960 + 78 - 420 });
 });
 
-test("the tray flyout is placed by the same rule, against the block that holds the tray button too", () => {
-  const small = { width: 220, height: 130 };
-  const withTray = P.union([{ x: 1744, y: 1010, width: 32, height: 32 }, { x: 1780, y: 1008, width: 36, height: 36 }, { x: 1820, y: 1014, width: 84, height: 30 }]);
-  assert.deepEqual(withTray, { x: 1744, y: 1008, width: 160, height: 36 });
-  const bottom = P.quickSettings({ edge: edge("bottom"), block: withTray, size: small, panel: bounds, barHeight: 50, margin: m, gap });
-  assert.deepEqual(bottom, { x: 1920 - 220 - m, y: 1054 - 50 - 130 - gap });
-  const left = P.quickSettings({ edge: edge("left"), block: { x: 4, y: 900, width: 42, height: 138 }, size: small, panel: bounds, barHeight: 50, margin: m, gap });
-  assert.equal(left.y + small.height, 900 + 138);
+// The `^` button of the end block's rectangles above: 32 px, 4 px before the Status button.
+const buttons = {
+  bottom: { x: 1744, y: 1010, width: 32, height: 32 },
+  top: { x: 1744, y: 8, width: 32, height: 32 },
+  left: { x: 8, y: 900, width: 32, height: 32 },
+  right: { x: 1880, y: 900, width: 32, height: 32 },
+};
+const small = { width: 220, height: 130 };
+
+function tray(position, extra) {
+  return P.trayFlyout(Object.assign({
+    edge: edge(position), button: buttons[position], size: small, panel: bounds, barHeight: 50, margin: m, gap,
+  }, extra));
+}
+
+test("the tray flyout is centred over the ^ button on a bottom Dock and under it on a top Dock, at Quick Settings' distance from the bar", () => {
+  const bottom = tray("bottom");
+  assert.deepEqual(bottom, { x: 1744 + 16 - 110, y: 1054 - 50 - 130 - gap });
+  assert.equal(bottom.x + small.width / 2, buttons.bottom.x + buttons.bottom.width / 2);
+  assert.equal(bottom.y, quickSettings("bottom", { size: small }).y);
+  const top = tray("top");
+  assert.deepEqual(top, { x: 1744 + 16 - 110, y: 50 + gap });
+  assert.equal(top.y, quickSettings("top", { size: small }).y);
+});
+
+test("beside a side Dock the tray flyout is centred on the ^ button along the bar", () => {
+  const left = tray("left");
+  assert.deepEqual(left, { x: 50 + gap, y: 900 + 16 - 65 });
+  assert.equal(left.y + small.height / 2, buttons.left.y + buttons.left.height / 2);
+  assert.deepEqual(tray("right"), { x: 1920 - 50 - 220 - gap, y: 900 + 16 - 65 });
+});
+
+test("the tray flyout is clamped by `margin` at both ends of the screen", () => {
+  const at = (position, x, y) => tray(position, { button: Object.assign({}, buttons[position], { x: x, y: y }) });
+  // A button near the left end cannot push the card off it; one at the far right stops `margin` short of the edge.
+  assert.equal(at("bottom", 0, 1010).x, m);
+  assert.equal(at("bottom", 1888, 1010).x, 1920 - 220 - m);
+  assert.equal(at("top", 0, 8).x, m);
+  assert.equal(at("top", 1888, 8).x, 1920 - 220 - m);
+  // The same up and down a side Dock.
+  assert.equal(at("left", 8, 0).y, m);
+  assert.equal(at("left", 8, 1022).y, 1054 - 130 - m);
+  assert.equal(at("right", 1880, 0).y, m);
+  assert.equal(at("right", 1880, 1022).y, 1054 - 130 - m);
+});
+
+test("the tray flyout does not move Quick Settings' placement: that one stays right-aligned", () => {
+  assert.equal(quickSettings("bottom").x, 1920 - 360 - m);
+  assert.notEqual(tray("bottom").x, 1920 - small.width - m);
 });
 
 test("the Quick Settings flyout stays on screen", () => {
