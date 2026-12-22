@@ -154,7 +154,7 @@ Every key, its default, and how pinning and dragging behave are in [docs/SETTING
 
 ## Commands
 
-StartBar binds Super+Z (snap picker, with Snap layouts on) and Super+D (show desktop) itself, and answers commands you can bind to any key. Run them with `omarchy-shell io.github.bmaltais.startbar <command>`:
+StartBar binds Super+Z (snap picker, with Snap layouts on) and Super+D (show desktop) itself, can open the Start menu on a bare tap of the Super key (**Open Start on a Super tap** in the settings window, off by default: [how it tells a tap from a chord](docs/keyboard.md#open-start-on-a-super-tap)), and answers commands you can bind to any key. Run them with `omarchy-shell io.github.bmaltais.startbar <command>`:
 
 | Command | Does |
 |---|---|

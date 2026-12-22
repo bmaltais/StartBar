@@ -4,6 +4,7 @@
 
 .import "SnapKeys.js" as SnapKeys
 .import "CommandKeys.js" as CommandKeys
+.import "SuperTap.js" as SuperTap
 
 // Groups of fields, each { key, label, type, ... } with type one of bool, choice
 // (options: [{ value, label }]), int and slider (min, max, step), text and list. Pins, Placed positions, startPins and recentApps are not here: the
@@ -70,6 +71,7 @@ function settingsSchema() {
         { key: "startHoverOpen", label: "Open built-in menu on hover", type: "bool", hint: "Rest the pointer on the Start button to open it (built-in menu only)", enabledWhen: { key: "showStart", is: true } },
         { key: "startCommand", label: "Start button action", type: "text", hint: "\"builtin\" for the built-in menu, or a shell command", enabledWhen: { key: "showStart", is: true } },
         { key: "startIcon", label: "Start icon", type: "text", hint: "grid, omarchy, arch, linux, an icon name, or an image path", enabledWhen: { key: "showStart", is: true } },
+        SuperTap.settingsField(),
         { key: "startPlaces", label: "Places", type: "list", hint: "Folders in the Start menu's left column" },
       ],
     },
