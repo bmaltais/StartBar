@@ -16,6 +16,12 @@ function parseFullName(passwdLine, fallback) {
   return name.length > 0 ? name : fallback;
 }
 
+// The argv that runs a command the user wrote as a setting (`startCommand`, `taskViewCommand`) or a fixed one: through a login
+// shell, so it sees the user's PATH. Both buttons run theirs this way, detached; nothing is added to the command.
+function shellArgv(command) {
+  return ["bash", "-lc", String(command)];
+}
+
 // The menu behind the user's name in the Start menu (Windows 11 offers lock
 // and sign out there).
 function startUserActions() {
@@ -69,5 +75,6 @@ if (typeof module !== "undefined" && module.exports) {
     overlayRows: overlayRows,
     parseFullName: parseFullName,
     openCommand: openCommand,
+    shellArgv: shellArgv,
   };
 }

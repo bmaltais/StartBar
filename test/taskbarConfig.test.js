@@ -5,6 +5,7 @@ const {
   effectiveView,
   schemeColors,
   resolveStartIcon,
+  taskViewShown,
 } = require("../DockConfig.js");
 
 const effectiveTaskbar = (entry) => effectiveView(entry).taskbar;
@@ -39,6 +40,8 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     showStart: true,
     startCommand: "builtin",
     startIcon: "grid",
+    showTaskView: false,
+    taskViewCommand: "",
     showClock: false,
     showQuickSettings: false,
     showTray: false,
@@ -211,6 +214,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
   assert.deepEqual(patch("Clock"), { showClock: false });
   assert.deepEqual(patch("Quick Settings"), { showQuickSettings: true });
   assert.deepEqual(patch("Tray overflow"), { showTray: true });
+  assert.deepEqual(patch("Task View button"), { showTaskView: true });
   assert.deepEqual(patch("Show previews"), { showPreviews: false });
   assert.deepEqual(patch("Pointer follows click"), { previewWarpPointer: false });
   assert.deepEqual(patch("Show window on hover"), { previewPeek: false });
@@ -225,7 +229,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
 
 test("the top level is short: sections and the everyday toggles, then Settings", () => {
   const rows = barMenuRows(effectiveTaskbar({}));
-  assert.ok(rows.length <= 14, `${rows.length} top-level rows`);
+  assert.ok(rows.length <= 15, `${rows.length} top-level rows`);
   assert.deepEqual(rows.filter((r) => r.children).map((r) => r.label), ["Icon alignment", "Position", "Colors", "Start button", "Window previews"]);
   assert.equal(rows.some((r) => /Omarchy's dock/.test(r.label)), false);
 });
@@ -315,4 +319,19 @@ test("workspaceSections is off and foldSections on by default, and a non-boolean
   assert.equal(effectiveTaskbar({}).foldSections, true);
   assert.equal(effectiveTaskbar({ workspaceSections: true, foldSections: false }).foldSections, false);
   assert.equal(effectiveTaskbar({ workspaceSections: "yes" }).workspaceSections, false);
+});
+
+test("the Task View button is off with no command, trimmed, and shown only with the switch on and a command", () => {
+  assert.equal(effectiveTaskbar({}).showTaskView, false);
+  assert.equal(effectiveTaskbar({}).taskViewCommand, "");
+  assert.equal(effectiveTaskbar({ showTaskView: "yes" }).showTaskView, false);
+  assert.equal(effectiveTaskbar({ taskViewCommand: 7 }).taskViewCommand, "");
+  assert.equal(effectiveTaskbar({ taskViewCommand: "  overview toggle  " }).taskViewCommand, "overview toggle");
+  const shown = (entry) => taskViewShown(effectiveTaskbar(entry));
+  assert.equal(shown({}), false);
+  assert.equal(shown({ showTaskView: true }), false, "no command, no button");
+  assert.equal(shown({ showTaskView: true, taskViewCommand: "   " }), false);
+  assert.equal(shown({ taskViewCommand: "overview toggle" }), false, "the switch is off");
+  assert.equal(shown({ showTaskView: true, taskViewCommand: "overview toggle" }), true);
+  assert.equal(taskViewShown(null), false);
 });

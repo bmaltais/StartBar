@@ -17,6 +17,7 @@ A reviewer's checklist, from the marketplace reviews of 1.2.1 to 1.2.4 and a pas
 | Start menu search text | Filtering Apps | Plain `indexOf` (no regular expression), at most 256 characters |
 | Places (your config) | `xdg-open` | An argv, never a shell; a path starting with `-` is made relative (`StartMenu.openCommand`) |
 | `startCommand` and the Power rows | `bash -lc` | The command is yours (a setting) or fixed in `StartMenu.js`; nothing from a window or the clipboard is added to it |
+| `taskViewCommand`, with `showTaskView` on | `bash -lc`, detached, on a click of the Task View button | The command is yours: a setting in your own `shell.json`, run by the same `StartMenuActions.shellArgv` as `startCommand`; nothing from a window, a title or the clipboard is added to it. No other plugin can write it (a plugin edits only its own entry), and an empty one hides the button and runs nothing |
 | `shell.json`, `user-dirs.dirs`, `~/.face`, `startIcon` | Settings, Places, the avatar | Your own files. `JSON.parse` is wrapped in `try`; `~/.face` is checked with `test -f` first. They are read whole, as the shell reads its own config |
 
 Not done: caret movement, selection and IME composition in the text fields, which a native `TextInput` would give but reads the clipboard to do.

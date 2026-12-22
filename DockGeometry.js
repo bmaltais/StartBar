@@ -76,9 +76,13 @@ function endBlock(e, status, clock, tray) {
   return { tray: t, status: s, clock: c, length: length, reserve: reserve };
 }
 
-function reserves(e, start, clock, status, tray) {
-  var startReserve = start.size > 0 ? start.size + 4 : 0;
-  return { start: startReserve, clock: endBlock(e, status, clock, tray).reserve };
+// What the leading buttons take along the bar: `start` is all of it (the Start button, then the Task View button when there is
+// one), `taskView` the Task View button's own share (its side and the 4 before the Items). `taskView` is optional: without it
+// the Start button alone leads, as before.
+function reserves(e, start, clock, status, tray, taskView) {
+  var taskViewReserve = taskView && taskView.size > 0 ? taskView.size + 4 : 0;
+  var startReserve = (start.size > 0 ? start.size + 4 : 0) + taskViewReserve;
+  return { start: startReserve, taskView: taskViewReserve, clock: endBlock(e, status, clock, tray).reserve };
 }
 
 // --- Slots ------------------------------------------------------------------
@@ -167,7 +171,7 @@ function totalLength(rows, icon, extra, spacing, vertical) {
 // button and the clock take (so a row of that length is centred whatever its alignment).
 function maxLength(opts) {
   var e = edge(opts.position);
-  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray, opts.taskView);
   var length = e.vertical ? opts.panelHeight : opts.panelWidth;
   return Math.max(0, length - opts.edgePad * 2 - 2 * (r.start + r.clock));
 }
@@ -210,7 +214,7 @@ function iconSize(opts) {
 // Where the row's origin may be: from the Start button's end to the clock's start.
 function rowBounds(opts) {
   var e = edge(opts.position);
-  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray, opts.taskView);
   var length = e.vertical ? opts.panelHeight : opts.panelWidth;
   return { min: opts.edgePad + r.start, max: length - r.clock };
 }
@@ -226,13 +230,14 @@ function holdOrigin(anchor, startOffset, rowLength, bounds) {
 // opts: { position, alignment ("left" | "center"), barHeight, panelWidth,
 //         panelHeight, shown (0..1), autoHide, revealStripHeight, edgePad,
 //         start: { size }  (the Start button's side, 0 when hidden),
+//         taskView: { size } (optional: the Task View button's side after the Start button, absent or 0 takes no room),
 //         clock: { visible, width, height },
 //         status: { visible, width, height } (optional: the Status button
 //         before the clock, absent or not visible takes no room),
 //         tray: { visible, width, height } (optional, the same: the tray
 //         button before the Status button),
 //         row: { width, height } (the Items' own size) }
-// Returns { vertical, bar, border, strip, start, clock, status, tray, row }: rectangles in
+// Returns { vertical, bar, border, strip, start, taskView, clock, status, tray, row }: rectangles in
 // panel pixels, `border` being the bar's 1 px edge facing the screen, relative
 // to the bar.
 function layout(opts) {
@@ -240,7 +245,7 @@ function layout(opts) {
   var panel = { width: opts.panelWidth, height: opts.panelHeight };
   var t = opts.barHeight;
   var s = opts.shown;
-  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray, opts.taskView);
 
   var barW = e.vertical ? t : panel.width;
   var barH = e.vertical ? panel.height : t;
@@ -271,6 +276,10 @@ function layout(opts) {
   var startSize = opts.start.size;
   var start = atEdge(e, panel, startSize, startSize, edgeGap(t, startSize, s),
     (e.vertical ? row.y : row.x) - r.start);
+  // The Task View button stands between the Start button and the Items.
+  var taskViewSize = opts.taskView ? opts.taskView.size : 0;
+  var taskView = atEdge(e, panel, taskViewSize, taskViewSize, edgeGap(t, taskViewSize, s),
+    (e.vertical ? row.y : row.x) - r.taskView);
 
   // The end block is at the far end of the bar: the right of a row, the foot of
   // a column (centred across the bar either way). The clock is its last, the
@@ -294,7 +303,7 @@ function layout(opts) {
   var trayEnd = statusEnd - (opts.status && opts.status.visible ? block.status + END_GAP : 0);
   var tray = atEdge(e, panel, tw, th, edgeGap(t, trayThickness, s), trayEnd - (e.vertical ? th : tw));
 
-  return { vertical: e.vertical, bar: bar, border: border, strip: strip, start: start, clock: clock, status: status, tray: tray, row: row };
+  return { vertical: e.vertical, bar: bar, border: border, strip: strip, start: start, taskView: taskView, clock: clock, status: status, tray: tray, row: row };
 }
 
 // An Item's slot. Its running dots stand on the side of the icon away from the

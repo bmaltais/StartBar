@@ -36,6 +36,7 @@ import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
 import "QuickSettings.js" as QuickSettings
 import "TrayOverflow.js" as TrayOverflow
+import "StartMenuActions.js" as StartMenuActions
 import "DockSectionActions.js" as DockSectionActions
 import "DockFold.js" as DockFold
 import "DockSectionDrag.js" as DockSectionDrag
@@ -2335,6 +2336,7 @@ Item {
         Region { item: bar }
         Region { item: dockRow }
         Region { item: startButton }
+        Region { item: taskViewButton }
         Region { item: clock }
         Region { item: trayButton }
         Region { item: statusButton }
@@ -2385,6 +2387,7 @@ Item {
         revealStripHeight: root.revealStripHeight,
         edgePad: panel.edgePad,
         start: { size: startButton.width },
+        taskView: { size: taskViewButton.width },
         clock: { visible: clock.visible, width: clock.width, height: clock.height },
         status: panel.statusRect,
         tray: panel.trayRect,
@@ -2394,7 +2397,7 @@ Item {
       // Where everything is on this monitor, in pixels from its top-left
       // corner, for `omarchy-shell <id> layout` (scripts/screenshots.sh and
       // scripts/pointer read it instead of finding things in a screenshot):
-      // { monitor, items: [{ key, kind, appId, count, x, y, width, height }],
+      // { monitor, items: [{ key, kind, appId, count, x, y, width, height }], taskView: the Task View button's rectangle or null,
       //   menus: { item, bar, preview, start } } with a menu's rectangle when it is open.
       // The panel covers the monitor less any bar reserved at an edge, so its
       // own offset is the monitor's size less its own.
@@ -2445,6 +2448,7 @@ Item {
         return {
           monitor: panel.screen.name,
           items: items,
+          taskView: taskViewButton.visible ? ofItem(taskViewButton) : null,
           menus: {
             item: ofPopup(contextMenu),
             bar: ofPopup(barMenu),
@@ -2635,6 +2639,25 @@ Item {
           onContainsMouseChanged: startMenu.send({ type: "buttonHover", hovered: startMouse.containsMouse })
           onClicked: startMenu.send({ type: "buttonClick" })
         }
+      }
+
+      // Task View button: runs `taskViewCommand` (any shell command; no built-in one, so with none the button is hidden). Sits
+      // between the Start button and the Items, in the centred group.
+      TaskViewButton {
+        id: taskViewButton
+        visible: DockConfig.taskViewShown(root.taskbar)
+        width: visible ? root.taskbar.barHeight - 8 : 0
+        height: width
+        x: panel.geo.taskView.x
+        y: panel.geo.taskView.y
+        radius: Style.cornerRadius
+        fg: root.colForeground
+        hoverFill: Util.alpha(root.colForeground, 0.12)
+        pressFill: Util.alpha(root.colForeground, 0.2)
+        fontFamily: Style.font.family
+        // The bar's hover handler does not see this button (a sibling, like the Start button's), so it holds the bar itself.
+        onHoveredChanged: revealState.set("taskView", taskViewButton.hovered)
+        onClicked: Quickshell.execDetached(StartMenuActions.shellArgv(root.taskbar.taskViewCommand))
       }
 
       // Clock at the bar's right end. The wrapper's size is what the mask and
@@ -2854,6 +2877,7 @@ Item {
           spacing: dockRow.spacing,
           edgePad: panel.edgePad,
           start: { size: startButton.width },
+          taskView: { size: taskViewButton.width },
           clock: { visible: clock.visible, width: clock.width, height: clock.height },
           status: panel.statusRect,
           tray: panel.trayRect,

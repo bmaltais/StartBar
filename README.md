@@ -56,6 +56,10 @@ Off by default: turn on **Quick Settings** (settings window, Taskbar page; or th
 
 Off by default: turn on **Tray overflow** (settings window, Taskbar page; or the Bar menu) and a `^` button appears at the right end, before the Quick Settings glyphs (or the clock), as on the Windows taskbar. Clicking it opens a card centred over the `^`, sliding up from the bar (Quick Settings' card slides too), with the system tray's icons: left click activates an app, right click shows the app's own menu in the card, middle click is its secondary action. With no icons it says so. Escape (a menu level first), a click outside or the button again close it; it shares the screen with Quick Settings and the Start menu, never two. Bind a key to `tray` (below) or set **Tray overflow** under Keyboard. The icons and menus are the apps' own; StartBar only draws them and calls the app's own methods ([what it runs](docs/SECURITY.md)). Widgets of the Omarchy bar stay on the Omarchy bar. [Read more](docs/SPEC.md#tray-overflow).
 
+### Task View button
+
+Off by default: turn on **Task View button** (settings window, Taskbar page; or the Bar menu) and set **Task View command**, and a button with two overlapping windows appears right after Start, as on the Windows taskbar. Clicking it runs that command the way the Start button runs its own (a shell command, `bash -lc`, nothing added to it), so it opens whatever you point it at: for example `omarchy-shell shell toggle io.github.bmaltais.omaview` for an overview plugin. There is no built-in action, so with an empty command the button stays hidden (the [omadows](https://github.com/bmaltais/omadows) taskbar preset fills the command in when it installs an overview). [Read more](docs/SPEC.md#the-bar).
+
 ### Hover previews
 
 <img src="screenshots/preview.png" alt="Hovering a grouped icon shows one thumbnail per window to pick from" width="473">
