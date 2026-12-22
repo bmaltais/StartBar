@@ -448,11 +448,11 @@ test("Service.qml wires the flyout: IPC, one monitor, the Start menu exclusion, 
   assert.match(code, /function quickSettings\(\): void \{ root\.toggleQuickSettings\(root\.focusedScreenName\(\)\) \}/);
   assert.match(code, /function closeQuickSettings\(\): void \{ root\.quickSettingsScreen = "" \}/);
   assert.match(code, /QuickSettings\.toggleScreen\(root\.quickSettingsScreen, screenName, root\.quickSettingsReady\)/);
-  assert.match(code, /keyboardFocus: \(startMenu\.open \|\| panel\.quickOpen\) \? WlrKeyboardFocus\.Exclusive/);
+  assert.match(code, /keyboardFocus: \(startMenu\.open \|\| panel\.quickOpen \|\| panel\.trayOpen\) \? WlrKeyboardFocus\.Exclusive/);
   assert.match(code, /Region \{ item: quickSettings \}/);
   assert.match(code, /Region \{ item: quickDismiss \}/);
   assert.match(code, /revealState\.set\("quickSettings", quickSettings\.open\)/);
-  assert.match(code, /if \(startMenu\.open\) root\.quickSettingsScreen = ""/);
+  assert.match(code, /if \(startMenu\.open\) \{\s*root\.quickSettingsScreen = ""/);
   assert.match(code, /startMenu\.send\(\{ type: "command", action: "close" \}\)/);
   assert.match(code, /colSurface: root\.colPopupBackground[\s\S]*cardRadius: root\.menuRadius[\s\S]*shadowSize: root\.menuShadow/);
 });

@@ -54,25 +54,31 @@ function slotExtra(e, pad) {
   return e.vertical ? 8 : pad;
 }
 
-// The end block: the Status button, END_GAP, then the clock (a column stacks the
-// Status button above the clock). Either may be absent; `status` is optional
-// ({ visible, width, height }) and a Dock that never passes it is as before.
+// The end block: the tray button, the Status button and the clock, each END_GAP
+// from the next (a column stacks them top to bottom). Each is optional: `tray`
+// and `status` are ({ visible, width, height }) and a Dock that never passes
+// them is as before.
 var END_GAP = 4;
 
-function endBlock(e, status, clock) {
-  var showStatus = !!(status && status.visible);
-  var s = showStatus ? (e.vertical ? status.height : status.width) : 0;
-  var c = clock.visible ? (e.vertical ? clock.height : clock.width) : 0;
-  var length = s + c + (showStatus && clock.visible ? END_GAP : 0);
-  // What the Items must stay clear of: the block and the room at its far side
-  // (16 at the foot of a column; 16 each side of a row).
-  var reserve = showStatus || clock.visible ? length + (e.vertical ? 16 : 32) : 0;
-  return { status: s, clock: c, length: length, reserve: reserve };
+function partLength(e, part) {
+  return part && part.visible ? (e.vertical ? part.height : part.width) : 0;
 }
 
-function reserves(e, start, clock, status) {
+function endBlock(e, status, clock, tray) {
+  var parts = [tray, status, clock].filter(function (part) { return part && part.visible; });
+  var t = partLength(e, tray);
+  var s = partLength(e, status);
+  var c = partLength(e, clock);
+  var length = t + s + c + (parts.length > 1 ? (parts.length - 1) * END_GAP : 0);
+  // What the Items must stay clear of: the block and the room at its far side
+  // (16 at the foot of a column; 16 each side of a row).
+  var reserve = parts.length > 0 ? length + (e.vertical ? 16 : 32) : 0;
+  return { tray: t, status: s, clock: c, length: length, reserve: reserve };
+}
+
+function reserves(e, start, clock, status, tray) {
   var startReserve = start.size > 0 ? start.size + 4 : 0;
-  return { start: startReserve, clock: endBlock(e, status, clock).reserve };
+  return { start: startReserve, clock: endBlock(e, status, clock, tray).reserve };
 }
 
 // --- Slots ------------------------------------------------------------------
@@ -161,7 +167,7 @@ function totalLength(rows, icon, extra, spacing, vertical) {
 // button and the clock take (so a row of that length is centred whatever its alignment).
 function maxLength(opts) {
   var e = edge(opts.position);
-  var r = reserves(e, opts.start, opts.clock, opts.status);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
   var length = e.vertical ? opts.panelHeight : opts.panelWidth;
   return Math.max(0, length - opts.edgePad * 2 - 2 * (r.start + r.clock));
 }
@@ -176,7 +182,7 @@ function fitsAt(opts, rows, icon) {
 // largest that fits `rows` inside the bar's length, but never under 16.
 // opts: { position, panelWidth, panelHeight, barHeight, iconSize, pad, spacing,
 //         edgePad, rows, start: { size }, clock: { visible, width, height },
-//         status: { visible, width, height } (optional) }
+//         status: { visible, width, height }, tray: { visible, width, height } (both optional) }
 function iconSize(opts) {
   var base = Math.max(MIN_ICON, Math.min(opts.iconSize, opts.barHeight - 20));
   var rows = opts.rows;
@@ -204,7 +210,7 @@ function iconSize(opts) {
 // Where the row's origin may be: from the Start button's end to the clock's start.
 function rowBounds(opts) {
   var e = edge(opts.position);
-  var r = reserves(e, opts.start, opts.clock, opts.status);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
   var length = e.vertical ? opts.panelHeight : opts.panelWidth;
   return { min: opts.edgePad + r.start, max: length - r.clock };
 }
@@ -223,8 +229,10 @@ function holdOrigin(anchor, startOffset, rowLength, bounds) {
 //         clock: { visible, width, height },
 //         status: { visible, width, height } (optional: the Status button
 //         before the clock, absent or not visible takes no room),
+//         tray: { visible, width, height } (optional, the same: the tray
+//         button before the Status button),
 //         row: { width, height } (the Items' own size) }
-// Returns { vertical, bar, border, strip, start, clock, status, row }: rectangles in
+// Returns { vertical, bar, border, strip, start, clock, status, tray, row }: rectangles in
 // panel pixels, `border` being the bar's 1 px edge facing the screen, relative
 // to the bar.
 function layout(opts) {
@@ -232,7 +240,7 @@ function layout(opts) {
   var panel = { width: opts.panelWidth, height: opts.panelHeight };
   var t = opts.barHeight;
   var s = opts.shown;
-  var r = reserves(e, opts.start, opts.clock, opts.status);
+  var r = reserves(e, opts.start, opts.clock, opts.status, opts.tray);
 
   var barW = e.vertical ? t : panel.width;
   var barH = e.vertical ? panel.height : t;
@@ -266,21 +274,27 @@ function layout(opts) {
 
   // The end block is at the far end of the bar: the right of a row, the foot of
   // a column (centred across the bar either way). The clock is its last, the
-  // Status button, when shown, END_GAP before it.
+  // Status button, when shown, END_GAP before it, and the tray button before that.
   var cw = opts.clock.width;
   var ch = opts.clock.height;
   var clockThickness = e.vertical ? cw : ch;
   var clock = atEdge(e, panel, cw, ch, edgeGap(t, clockThickness, s),
     e.vertical ? panel.height - ch - 16 : panel.width - cw - 16);
 
-  var block = endBlock(e, opts.status, opts.clock);
+  var block = endBlock(e, opts.status, opts.clock, opts.tray);
   var sw = opts.status && opts.status.visible ? opts.status.width : 0;
   var sh = opts.status && opts.status.visible ? opts.status.height : 0;
   var statusThickness = e.vertical ? sw : sh;
   var statusEnd = (e.vertical ? panel.height : panel.width) - 16 - (opts.clock.visible ? block.clock + END_GAP : 0);
   var status = atEdge(e, panel, sw, sh, edgeGap(t, statusThickness, s), statusEnd - (e.vertical ? sh : sw));
 
-  return { vertical: e.vertical, bar: bar, border: border, strip: strip, start: start, clock: clock, status: status, row: row };
+  var tw = opts.tray && opts.tray.visible ? opts.tray.width : 0;
+  var th = opts.tray && opts.tray.visible ? opts.tray.height : 0;
+  var trayThickness = e.vertical ? tw : th;
+  var trayEnd = statusEnd - (opts.status && opts.status.visible ? block.status + END_GAP : 0);
+  var tray = atEdge(e, panel, tw, th, edgeGap(t, trayThickness, s), trayEnd - (e.vertical ? th : tw));
+
+  return { vertical: e.vertical, bar: bar, border: border, strip: strip, start: start, clock: clock, status: status, tray: tray, row: row };
 }
 
 // An Item's slot. Its running dots stand on the side of the icon away from the

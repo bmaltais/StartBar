@@ -1,6 +1,6 @@
 // Pure popup placement (docs/SPEC.md "The Dock's position", "Input"; vocabulary
 // in CONTEXT.md). Where a Preview, the Item menu, the Bar menu, its submenu,
-// the Start menu and the Quick Settings flyout go, for each edge the Dock can
+// the Start menu and the Quick Settings and tray flyouts go, for each edge the Dock can
 // sit on. Positions are pixels in the panel's own coordinates, the same space
 // the rectangles of DockGeometry.js are in. No Quickshell or QML imports, so the exact same file loads as a JS
 // import inside the shell and via `require` under Node for the test suite.
@@ -96,9 +96,10 @@ function startMenu(opts) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
-// Where the Quick Settings flyout's card goes. opts: { edge, block { x, y, width,
-// height } (the end block: the Status button and the clock, from DockGeometry's
-// `status` and `clock`), size { width, height }, panel { width, height },
+// Where the Quick Settings flyout's card goes, and the tray overflow's (the same
+// rule: both rise from the end block). opts: { edge, block { x, y, width,
+// height } (the end block: the tray button, the Status button and the clock,
+// from DockGeometry's `tray`, `status` and `clock`), size { width, height }, panel { width, height },
 // barHeight, margin, gap }. It stands above a bottom Dock, below a top one, with
 // its far side at the panel's, `margin` in, as the Windows 11 flyout does; beside a
 // side Dock its foot is level with the end block's foot. It stays on screen.

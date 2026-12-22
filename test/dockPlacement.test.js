@@ -138,6 +138,16 @@ test("beside a side Dock the Quick Settings flyout's foot is level with the end 
   assert.deepEqual(quickSettings("right"), { x: 1920 - 50 - 360 - gap, y: 960 + 78 - 420 });
 });
 
+test("the tray flyout is placed by the same rule, against the block that holds the tray button too", () => {
+  const small = { width: 220, height: 130 };
+  const withTray = P.union([{ x: 1744, y: 1010, width: 32, height: 32 }, { x: 1780, y: 1008, width: 36, height: 36 }, { x: 1820, y: 1014, width: 84, height: 30 }]);
+  assert.deepEqual(withTray, { x: 1744, y: 1008, width: 160, height: 36 });
+  const bottom = P.quickSettings({ edge: edge("bottom"), block: withTray, size: small, panel: bounds, barHeight: 50, margin: m, gap });
+  assert.deepEqual(bottom, { x: 1920 - 220 - m, y: 1054 - 50 - 130 - gap });
+  const left = P.quickSettings({ edge: edge("left"), block: { x: 4, y: 900, width: 42, height: 138 }, size: small, panel: bounds, barHeight: 50, margin: m, gap });
+  assert.equal(left.y + small.height, 900 + 138);
+});
+
 test("the Quick Settings flyout stays on screen", () => {
   // A card taller than the room above the bar is pinned to the top margin; one wider than the panel to the left margin.
   assert.equal(quickSettings("bottom", { size: { width: 360, height: 2000 } }).y, m);

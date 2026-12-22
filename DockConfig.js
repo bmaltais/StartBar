@@ -154,6 +154,7 @@ function effectiveTaskbar(entry) {
     startIcon: nonBlankStringOr(source.startIcon, DEFAULT_START_ICON),
     showClock: booleanOr(source.showClock, false),
     showQuickSettings: booleanOr(source.showQuickSettings, false),
+    showTray: booleanOr(source.showTray, false),
     showPreviews: booleanOr(source.showPreviews, true),
     previewWarpPointer: booleanOr(source.previewWarpPointer, true),
     previewPeek: booleanOr(source.previewPeek, true),

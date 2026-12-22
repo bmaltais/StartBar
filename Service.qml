@@ -35,6 +35,7 @@ import "DockShowDesktop.js" as DockShowDesktop
 import "SnapLayouts.js" as SnapLayoutData
 import "PopupDismiss.js" as PopupDismiss
 import "QuickSettings.js" as QuickSettings
+import "TrayOverflow.js" as TrayOverflow
 import "DockSectionActions.js" as DockSectionActions
 import "DockFold.js" as DockFold
 import "DockSectionDrag.js" as DockSectionDrag
@@ -889,6 +890,27 @@ Item {
     source: "QuickSettingsState.qml"
   }
 
+  // The tray overflow (docs/SPEC.md "Tray overflow"): the same shape. With `showTray` on, TrayState.qml (the only file that imports
+  // Quickshell's SystemTray module) loads here; a missing module fails this Loader and the "^" button stays away. `trayScreen` is the
+  // monitor whose flyout is open ("" none). It and Quick Settings and the Start menu are never open together.
+  property string trayScreen: ""
+  readonly property var trayState: trayLoader.status === Loader.Ready ? trayLoader.item : null
+  readonly property bool trayReady: root.trayState !== null
+  onTrayReadyChanged: {
+    if (!root.trayReady) root.trayScreen = ""
+  }
+
+  // A click on a "^" button or the IPC call: opens on `screenName`, closes there, or moves to it (the rule Quick Settings has).
+  function toggleTray(screenName) {
+    root.trayScreen = QuickSettings.toggleScreen(root.trayScreen, screenName, root.trayReady)
+  }
+
+  Loader {
+    id: trayLoader
+    active: root.taskbar.showTray
+    source: "TrayState.qml"
+  }
+
   function focusedScreenName() {
     var screen = root.focusedScreen()
     return screen ? screen.name : ""
@@ -910,6 +932,9 @@ Item {
     // Quick Settings (showQuickSettings): toggled on the focused monitor, or closed.
     function quickSettings(): void { root.toggleQuickSettings(root.focusedScreenName()) }
     function closeQuickSettings(): void { root.quickSettingsScreen = "" }
+    // The tray overflow (showTray): toggled on the focused monitor, or closed.
+    function tray(): void { root.toggleTray(root.focusedScreenName()) }
+    function closeTray(): void { root.trayScreen = "" }
     // For a key binding: the snap layouts of the active Window, centred on the focused monitor.
     function snapPicker(): void { root.toggleSnapPicker() }
     // The Command key of the picker (only opens: Escape closes).
@@ -2277,7 +2302,7 @@ Item {
       // Exclusive while the built-in Start menu is open, hover-shown or not,
       // so typing searches it wherever the pointer is. (A popup's grab would
       // have pulled pointer focus off the Start button; this does not.)
-      WlrLayershell.keyboardFocus: (startMenu.open || panel.quickOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: (startMenu.open || panel.quickOpen || panel.trayOpen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
       // exclusiveZone 0 with Normal mode reserves no space of our own but
       // still keeps us out of any space another layer surface (the bar)
@@ -2311,11 +2336,14 @@ Item {
         Region { item: dockRow }
         Region { item: startButton }
         Region { item: clock }
+        Region { item: trayButton }
         Region { item: statusButton }
         Region { item: startMenu }
         Region { item: startDismiss }
         Region { item: quickSettings }
         Region { item: quickDismiss }
+        Region { item: trayView }
+        Region { item: trayDismiss }
       }
 
       // Whether the Dock/bar is on screen: always, unless it auto-hides, in
@@ -2341,6 +2369,9 @@ Item {
       // This monitor's Quick Settings is the open one (the Status button has the glyphs, the flyout is drawn below).
       readonly property bool quickOpen: root.quickSettingsReady && root.quickSettingsScreen === panel.screen.name
       readonly property var statusRect: ({ visible: statusButton.visible, width: statusButton.width, height: statusButton.height })
+      // The tray overflow's "^" button, the same, and whether this monitor's flyout is the open one.
+      readonly property bool trayOpen: root.trayReady && root.trayScreen === panel.screen.name
+      readonly property var trayRect: ({ visible: trayButton.visible, width: trayButton.width, height: trayButton.height })
       readonly property var geo: DockGeometry.layout({
         position: root.taskbar.position,
         alignment: root.taskbar.alignment,
@@ -2354,6 +2385,7 @@ Item {
         start: { size: startButton.width },
         clock: { visible: clock.visible, width: clock.width, height: clock.height },
         status: panel.statusRect,
+        tray: panel.trayRect,
         row: { width: dockRow.width, height: dockRow.height },
       })
 
@@ -2659,6 +2691,26 @@ Item {
         onClicked: root.toggleQuickSettings(panel.screen.name)
       }
 
+      // The tray overflow's "^" button before the Status button (the end block): the same button as the Status button's, with one
+      // chevron that points the way the flyout opens (TrayOverflow.chevron).
+      StatusButton {
+        id: trayButton
+        visible: root.taskbar.showTray && root.trayReady
+        width: visible ? implicitWidth : 0
+        height: visible ? implicitHeight : 0
+        x: panel.geo.tray.x
+        y: panel.geo.tray.y
+        glyphs: [{ id: "tray", glyph: TrayOverflow.chevron(panel.edge) }]
+        fg: root.colForeground
+        hover: Util.alpha(root.colForeground, 0.22)
+        fontFamily: Style.font.family
+        glyphSize: statusButton.glyphSize
+        vertical: panel.edge.vertical
+        open: panel.trayOpen
+        onHoveredChanged: revealState.set("tray", trayButton.hovered)
+        onClicked: root.toggleTray(panel.screen.name)
+      }
+
       // The rows this Dock draws (DockRows.qml): today's Items, or with
       // `workspaceSections` its monitor's Sections.
       DockRows {
@@ -2802,6 +2854,7 @@ Item {
           start: { size: startButton.width },
           clock: { visible: clock.visible, width: clock.width, height: clock.height },
           status: panel.statusRect,
+          tray: panel.trayRect,
         })
         readonly property int iconSize: DockGeometry.iconSize(Object.assign({ rows: dockRow.slotRows }, dockRow.fitOpts))
         readonly property int itemWidth: iconSize + pad
@@ -4128,15 +4181,67 @@ Item {
         onCloseRequested: root.quickSettingsScreen = ""
         onOpenChanged: {
           revealState.set("quickSettings", quickSettings.open)
-          if (quickSettings.open && startMenu.open) startMenu.send({ type: "command", action: "close" })
+          if (quickSettings.open) {
+            root.trayScreen = ""
+            if (startMenu.open) startMenu.send({ type: "command", action: "close" })
+          }
         }
       }
 
-      // Opening the Start menu closes Quick Settings (the reverse is above).
+      // Catches a click anywhere outside the open tray flyout to close it. Zero-sized otherwise.
+      Item {
+        id: trayDismiss
+        z: 40
+        width: panel.trayOpen ? panel.width : 0
+        height: panel.trayOpen ? panel.height : 0
+
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+          onPressed: function (mouse) {
+            root.trayScreen = ""
+            const rect = { x: startButton.x, y: startButton.y, width: startButton.width, height: startButton.height }
+            if (QuickSettings.dismissOpensStart({ x: mouse.x, y: mouse.y }, rect)) startMenu.send({ type: "buttonClick" })
+          }
+        }
+      }
+
+      // The tray overflow flyout (TrayView.qml), placed above the Dock's end block by the rule Quick Settings' flyout uses.
+      TrayView {
+        id: trayView
+        z: 50
+        tray: root.trayState
+        open: panel.trayOpen
+        edge: panel.edge
+        panelWidth: panel.width
+        panelHeight: panel.height
+        block: DockPlacement.union([panel.geo.tray, panel.geo.status, panel.geo.clock])
+        barHeight: root.taskbar.barHeight
+        margin: startMenu.menuMargin
+        gap: panel.popupGap
+        colSurface: root.colPopupBackground
+        colText: root.colPopupText
+        colHover: Util.alpha(root.colPopupText, 0.12)
+        cardRadius: root.menuRadius
+        shadowSize: root.menuShadow
+        onCloseRequested: root.trayScreen = ""
+        onOpenChanged: {
+          revealState.set("trayFlyout", trayView.open)
+          if (trayView.open) {
+            root.quickSettingsScreen = ""
+            if (startMenu.open) startMenu.send({ type: "command", action: "close" })
+          }
+        }
+      }
+
+      // Opening the Start menu closes Quick Settings and the tray flyout (the reverse is above).
       Connections {
         target: startMenu
         function onOpenChanged() {
-          if (startMenu.open) root.quickSettingsScreen = ""
+          if (startMenu.open) {
+            root.quickSettingsScreen = ""
+            root.trayScreen = ""
+          }
         }
       }
 

@@ -41,6 +41,7 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     startIcon: "grid",
     showClock: false,
     showQuickSettings: false,
+    showTray: false,
     showPreviews: true,
     previewWarpPointer: true,
     previewPeek: true,
@@ -72,6 +73,7 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     keyShowDesktop: "super+d",
     keyStartMenu: "",
     keyQuickSettings: "",
+    keyTray: "",
     keySettings: "",
   });
 });
@@ -128,6 +130,8 @@ test("the bar honours valid values and autoHide", () => {
   assert.equal(effectiveTaskbar({ startHoverOpen: 1 }).startHoverOpen, false);
   assert.equal(effectiveTaskbar({ showQuickSettings: true }).showQuickSettings, true);
   assert.equal(effectiveTaskbar({ showQuickSettings: 1 }).showQuickSettings, false);
+  assert.equal(effectiveTaskbar({ showTray: true }).showTray, true);
+  assert.equal(effectiveTaskbar({ showTray: "yes" }).showTray, false);
   assert.equal(effectiveTaskbar({ startOnSuperTap: true }).startOnSuperTap, true);
   assert.equal(effectiveTaskbar({ startOnSuperTap: "yes" }).startOnSuperTap, false);
   assert.equal(effectiveTaskbar({ groupWindows: false }).groupWindows, false);
@@ -206,6 +210,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
   assert.deepEqual(patch("Auto-hide"), { autoHide: true });
   assert.deepEqual(patch("Clock"), { showClock: false });
   assert.deepEqual(patch("Quick Settings"), { showQuickSettings: true });
+  assert.deepEqual(patch("Tray overflow"), { showTray: true });
   assert.deepEqual(patch("Show previews"), { showPreviews: false });
   assert.deepEqual(patch("Pointer follows click"), { previewWarpPointer: false });
   assert.deepEqual(patch("Show window on hover"), { previewPeek: false });
@@ -220,7 +225,7 @@ test("each row's patch sets its own key; toggles flip the current value", () => 
 
 test("the top level is short: sections and the everyday toggles, then Settings", () => {
   const rows = barMenuRows(effectiveTaskbar({}));
-  assert.ok(rows.length <= 13, `${rows.length} top-level rows`);
+  assert.ok(rows.length <= 14, `${rows.length} top-level rows`);
   assert.deepEqual(rows.filter((r) => r.children).map((r) => r.label), ["Icon alignment", "Position", "Colors", "Start button", "Window previews"]);
   assert.equal(rows.some((r) => /Omarchy's dock/.test(r.label)), false);
 });
