@@ -20,6 +20,7 @@ import "DockModel.js" as DockModel
 import "DockConfig.js" as DockConfig
 import "SnapKeys.js" as SnapKeys
 import "CommandKeys.js" as CommandKeys
+import "SuperTap.js" as SuperTap
 import "DockBarMenu.js" as DockBarMenu
 import "DockSettingsWindow.js" as DockSettingsWindow
 import "StartPlaces.js" as StartPlaces
@@ -820,6 +821,8 @@ Item {
   // brings them in line with the settings. `commandKeyTaken` maps a key setting
   // to what already holds that key, for the settings window's row.
   property var commandKeyTaken: ({})
+  // The Lua file that listens for the Super tap (SuperTap.js says when it runs).
+  readonly property string superTapFile: decodeURIComponent(Qt.resolvedUrl("SuperTap.lua").toString().replace(/^file:\/\//, ""))
   // A row of the settings window is waiting for a key: Hyprland would swallow a
   // key we have bound (Super+Z) before the field sees it, so ours are let go meanwhile.
   property bool commandKeyCapturing: false
@@ -844,9 +847,14 @@ Item {
         var wanted = CommandKeys.desired(root.taskbar)
         if (root.commandKeyCapturing) wanted.forEach(function (w) { w.chord = "" })
         var plan = CommandKeys.reconcile(wanted, binds)
+        // The Super tap is listened for by SuperTap.lua inside Hyprland, and let go while a row waits for a key.
+        var tap = SuperTap.reconcile(!!root.taskbar[SuperTap.SETTING] && !root.commandKeyCapturing, binds)
+        plan.taken[SuperTap.SETTING] = tap.taken
         if (!root.commandKeyCapturing) root.commandKeyTaken = plan.taken
         var lua = CommandKeys.luaFor(plan)
         if (lua) Quickshell.execDetached(["hyprctl", "eval", lua])
+        var tapLua = SuperTap.luaFor(tap, root.superTapFile)
+        if (tapLua) Quickshell.execDetached(["hyprctl", "eval", tapLua])
       }
     }
   }

@@ -14,6 +14,7 @@
 //   reconcile(desired, binds)     what to unbind and bind, and which keys are taken, given `hyprctl -j binds`
 //   luaFor(plan)                  the `hyprctl eval` chunk that carries a plan out
 //   settingsFields()              the Keyboard page's command rows
+//   isOurs(bind), owner(bind), lua(text)   shared with SuperTap.js: a bind of ours, what to call another's, a quoted Lua string
 
 .import "SnapKeys.js" as SnapKeys
 
@@ -204,5 +205,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     COMMANDS: COMMANDS, normalize: normalize, valueOr: valueOr, toChord: toChord, fromChord: fromChord, desired: desired,
     hyprKey: hyprKey, modmask: modmask, reconcile: reconcile, luaFor: luaFor, settingsFields: settingsFields,
+    IPC_TARGET: IPC_TARGET, DESCRIPTION_PREFIX: DESCRIPTION_PREFIX, isOurs: isOurs, owner: owner, lua: lua,
   };
 }

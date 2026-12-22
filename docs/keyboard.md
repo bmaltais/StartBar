@@ -2,7 +2,7 @@
 
 StartBar binds a few **Command keys** itself, anywhere on the desktop, and answers commands you can bind to other keys yourself in your Hyprland configuration.
 
-[README](../README.md) · [Snap layouts](snap-layouts.md) · [Windows and monitors](windows-and-monitors.md) · [Settings reference](SETTINGS.md)
+[README](../README.md) · [Open Start on a Super tap](#open-start-on-a-super-tap) · [Snap layouts](snap-layouts.md) · [Windows and monitors](windows-and-monitors.md) · [Settings reference](SETTINGS.md)
 
 ## Command keys
 
@@ -20,6 +20,32 @@ Change or clear a key in the settings window, on the **Keyboard** page, **Comman
 - A key already bound by you or by Omarchy always wins: StartBar does not bind it, and the row says what holds it ("Taken by ..."). So a Super+Z or Super+D bind of your own keeps working, and nothing fires twice.
 - Two commands on one key: the first in the table keeps it.
 - The keys are saved as `keySnapPicker`, `keyShowDesktop`, `keyStartMenu` and `keySettings`, as text such as `super+z` or `ctrl+u` ([SETTINGS.md](SETTINGS.md)). A key you never touched uses its default; an empty value leaves the command unbound.
+
+## Open Start on a Super tap
+
+Off by default. Turn on **Open Start on a Super tap** (settings window, Start menu page; `startOnSuperTap` in [SETTINGS.md](SETTINGS.md)) and a bare tap of the Super key, either one, toggles the Start menu on the focused monitor, as on Windows. With another `startCommand` it runs that command, like the `startMenu` command does.
+
+A tap is Super pressed and released with nothing else done in between. These are not taps, and open nothing:
+
+- Super with another key: Super+V (then Enter into the clipboard picker), Super+E, Super+Shift+S, even when a picker opens and swallows the release of the other key.
+- Super with the mouse: a drag (Super+left button), a resize (Super+right button) or the wheel (Super+scroll).
+- Super held while the active window moved or resized, however that happened (a snap, a script): the same window in another place or size when Super comes up.
+
+A tap with the pointer moved, or held for a long time with nothing else, still opens it. A hold that never ends (a lock screen took the release) is forgotten after 10 seconds.
+
+How it works: the tap cannot be told from a chord by a key binding alone, so StartBar loads a small Lua file, `SuperTap.lua`, into Hyprland while the setting is on. It listens to the key events (it reads key codes only to see whether anything besides Super was pressed, keeps none and sends nothing anywhere) and binds the release of Super_L and Super_R, plus a do-nothing twin on each Super+mouse chord that only marks the hold; it does not consume any of those events, so every app and Omarchy's own binds see them as before. One function, `tracker:release`, decides whether a hold was a chord. A Hyprland reload throws the Lua state away and StartBar starts it again; turning the setting off takes it down (like the Command keys, it is left in place if the plugin is switched off, until the next reload).
+
+- A Super key that another binding already holds (yours, Omarchy's, or another tool's, with any modifier) is not taken, and the row says what holds it ("Taken by ..."). The other Super key still works.
+- It lets go while a Command key row of the settings window waits for a key, like the Command keys.
+- The binds show in Omarchy's keybinding menu as "StartBar: Start menu on Super tap" and run nothing from there.
+
+### For tools that bind the Super tap themselves
+
+A tool of your own that also opens the Start menu on a Super tap (omadows does) would toggle it twice, so it opens and closes at once. The contract between the two:
+
+1. **StartBar defers to a bind that is already there.** If the tool's bind on `SUPER + Super_L` or `SUPER + Super_R` exists when StartBar looks (at start, on a settings change, after a reload), StartBar leaves that key alone and the setting's row says "Taken by <the bind's description>". So the tool's bind wins whenever it is loaded.
+2. **The tool defers to the setting.** When it loads (at every Hyprland config load), the tool reads `startOnSuperTap` in StartBar's entry in `~/.config/omarchy/shell.json` (`plugins[]`, `id` `io.github.bmaltais.startbar`; `true` is on, absent or anything else is off). When it is `true` the tool binds neither Super key and listens to no key events for the tap. When it is off, absent, or StartBar is not installed, the tool binds as it does without StartBar.
+3. The handoff is complete at the next config load: turning the setting on while the tool's bind is loaded leaves the tool's tap working until the next reload (StartBar says "Taken by ..."), and turning it off leaves no tap until the tool's next load. Nothing fires twice in either case.
 
 ## Other commands
 

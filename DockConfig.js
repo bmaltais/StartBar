@@ -162,6 +162,7 @@ function effectiveTaskbar(entry) {
     workspaceSections: booleanOr(source.workspaceSections, false),
     foldSections: booleanOr(source.foldSections, true),
     startHoverOpen: booleanOr(source.startHoverOpen, false),
+    startOnSuperTap: booleanOr(source.startOnSuperTap, false),
     hideOmarchyDock: booleanOr(source.hideOmarchyDock, true),
     focusFollowsMouse: booleanOr(source.focusFollowsMouse, false),
     raiseOnFocus: booleanOr(source.raiseOnFocus, false),

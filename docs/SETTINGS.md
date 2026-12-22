@@ -45,6 +45,7 @@ The Dock is a Windows 11-style bar along the bottom edge (or another, `position`
 | `startCommand` | `builtin` | What the Start button runs; `builtin` opens the built-in Start menu, `omarchy-menu toggle apps` the Omarchy menu |
 | `startHoverOpen` | `false` | With the built-in menu, resting the pointer on the Start button opens it after a moment; it closes when you leave; typing (or clicking its search box) keeps it open; moving to another icon closes it |
 | `startIcon` | `grid` | `grid` (drawn in QML), `omarchy`, `arch`, `linux`, an icon-theme name, or an absolute image path |
+| `startOnSuperTap` | `false` | A bare tap of the Super key (Super_L or Super_R pressed and released with nothing else done) toggles the Start menu, as in Windows; with another `startCommand` it runs that command. Super with another key, with a mouse drag or the wheel, or with a window moved or resized, is a chord and does nothing extra. Skipped for a Super key your own bindings or another tool already bind (the row says what holds it). [Details](keyboard.md#open-start-on-a-super-tap) |
 | `showClock` | `false` | Clock at the right end |
 | `hideOmarchyDock` | `true` | Turn off Omarchy's own dock (the `omarchy.dock` plugin, shown on floating workspaces). Switching it on disables the plugin and switching it off enables it again; while it is off, a dock you disabled yourself stays disabled |
 | `focusFollowsMouse` | `false` | Hovering a Window gives it keyboard focus without a click (Hyprland's `input:follow_mouse`, with `float_switch_override_focus` 2 so it also works between floating Windows). Off leaves Omarchy's own value alone; switching it off after it was on sets it back to 0 until the next config reload |
@@ -79,6 +80,7 @@ Any numeric value that's missing or not a usable positive number falls back to i
 With `"startCommand": "builtin"`, the default, the Start button opens a menu anchored right above it (the Omarchy menu always centres on screen and can't be anchored):
 
 - Opens on a click, or by resting the pointer on the Start button (`startHoverOpen`); a hover-opened menu goes away when you move off it, until you start typing or click its search box, which keeps it open. Clicking the grid icon doesn't keep it, and moving on to another icon closes it so that icon's preview shows.
+- **Super tap** (`startOnSuperTap`, off): a bare tap of Super opens and closes the menu. [Details](keyboard.md#open-start-on-a-super-tap).
 - **Search** at the top: type to filter every installed app; Up/Down and Enter launch; Escape backs out one layer at a time.
 - **Pinned**: a six-column grid. Right-click any app to **Pin to Start** or **Unpin from Start** (or pin it to the Dock). Until you change it, it shows your Dock Pins.
 - **All apps ›**: an A-Z list with letter headings.

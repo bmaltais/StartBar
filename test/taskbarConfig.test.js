@@ -49,6 +49,7 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     workspaceSections: false,
     foldSections: true,
     startHoverOpen: false,
+    startOnSuperTap: false,
     hideOmarchyDock: true,
     focusFollowsMouse: false,
     raiseOnFocus: false,
@@ -123,6 +124,8 @@ test("the bar honours valid values and autoHide", () => {
   assert.equal(s.showPreviews, false);
   assert.equal(effectiveTaskbar({ startHoverOpen: true }).startHoverOpen, true);
   assert.equal(effectiveTaskbar({ startHoverOpen: 1 }).startHoverOpen, false);
+  assert.equal(effectiveTaskbar({ startOnSuperTap: true }).startOnSuperTap, true);
+  assert.equal(effectiveTaskbar({ startOnSuperTap: "yes" }).startOnSuperTap, false);
   assert.equal(effectiveTaskbar({ groupWindows: false }).groupWindows, false);
   assert.equal(effectiveTaskbar({ groupWindows: "no" }).groupWindows, true);
   assert.equal(effectiveTaskbar({ alignment: "center" }).alignment, "center");
