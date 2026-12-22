@@ -119,6 +119,26 @@ function quickSettings(opts) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+// The rectangle that holds every visible one of `rects` ({ x, y, width, height }, one with no
+// size or a missing one left out): the end block, from the Status button and the clock.
+function union(rects) {
+  var box = null;
+  (rects || []).forEach(function (r) {
+    if (!r || !(r.width > 0) || !(r.height > 0)) return;
+    if (!box) {
+      box = { x: r.x, y: r.y, width: r.width, height: r.height };
+      return;
+    }
+    var right = Math.max(box.x + box.width, r.x + r.width);
+    var bottom = Math.max(box.y + box.height, r.y + r.height);
+    box.x = Math.min(box.x, r.x);
+    box.y = Math.min(box.y, r.y);
+    box.width = right - box.x;
+    box.height = bottom - box.y;
+  });
+  return box || { x: 0, y: 0, width: 0, height: 0 };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     beside: beside,
@@ -128,5 +148,6 @@ if (typeof module !== "undefined" && module.exports) {
     startMenuRoom: startMenuRoom,
     startMenu: startMenu,
     quickSettings: quickSettings,
+    union: union,
   };
 }

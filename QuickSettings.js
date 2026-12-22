@@ -22,6 +22,11 @@ var GLYPH = {
   volumeLow: "\u{F057F}",
   volumeMedium: "\u{F0580}",
   volumeHigh: "\u{F057E}",
+  bluetoothOn: "\u{F00AF}",
+  bluetoothOff: "\u{F00B2}",
+  dndOff: "\u{F009A}",
+  dndOn: "\u{F009B}",
+  brightness: "\u{F00DF}",
   batteryUnknown: "\u{F008E}",
   batteryAlert: "\u{F0083}",
   // Index = tenths of a full battery, 0 (under 10 %) to 10 (full).
@@ -168,6 +173,106 @@ function command(name, value) {
   }
 }
 
+// --- The flyout's tiles, sliders and keys ---
+
+var TILE_LABEL = { wifi: "Wi-Fi", bluetooth: "Bluetooth", dnd: "Do not disturb" };
+var SEND_INTERVAL = 100; // ms between the changes a slider sends while it is dragged
+var SLIDER_STEP = 5;     // percent a Left or Right key moves a slider
+
+function tileLabel(name) {
+  return TILE_LABEL[name] || "";
+}
+
+// Whether the tile's setting is on. state: the Quick Settings state.
+function tileOn(name, state) {
+  var s = state || {};
+  if (name === "wifi") return !!s.wifiPresent && !!s.wifiOn;
+  if (name === "bluetooth") return !!s.btOn;
+  if (name === "dnd") return s.dnd === 1;
+  return false;
+}
+
+// The tile's glyph. The Wi-Fi tile shows the Wi-Fi's own state, not the wire's.
+function tileGlyph(name, state) {
+  var s = state || {};
+  if (name === "wifi") return networkGlyph({ wifiPresent: true, wifiOn: s.wifiOn, signalStrength: s.signalStrength });
+  if (name === "bluetooth") return s.btOn ? GLYPH.bluetoothOn : GLYPH.bluetoothOff;
+  if (name === "dnd") return s.dnd === 1 ? GLYPH.dndOn : GLYPH.dndOff;
+  return "";
+}
+
+// The line under the tile's name: the network's name for Wi-Fi, else On or Off.
+function tileSub(name, state) {
+  var s = state || {};
+  if (name === "wifi") {
+    if (!s.wifiOn) return "Off";
+    var ssid = typeof s.ssid === "string" ? s.ssid : "";
+    return ssid !== "" ? ssid : (number(s.signalStrength) >= 0 ? "Connected" : "Not connected");
+  }
+  return tileOn(name, state) ? "On" : "Off";
+}
+
+// What a click on a tile asks `run` for: { name, value }, the opposite of now.
+function tileAction(name, state) {
+  var s = state || {};
+  if (name === "wifi") return { name: "wifi", value: !s.wifiOn };
+  if (name === "bluetooth") return { name: "bluetooth", value: !s.btOn };
+  if (name === "dnd") return { name: "dnd", value: undefined };
+  return null;
+}
+
+// A slider's value after a key: `direction` -1 or 1, SLIDER_STEP percent, kept in 0..100.
+function stepPercent(percent, direction) {
+  var p = number(percent);
+  return clamp((isNaN(p) ? 0 : p) + (direction < 0 ? -SLIDER_STEP : SLIDER_STEP), 0, 100);
+}
+
+// Dragging a slider sends a change at most every SEND_INTERVAL ms and always on release.
+// st: { last } (-Infinity at the start of a drag); ev: { type: "move" | "release", now }.
+// Returns { state, send }: whether to send the slider's value now.
+function dragSend(st, ev) {
+  var last = st && typeof st.last === "number" ? st.last : -Infinity;
+  var send = ev.type === "release" || ev.now - last >= SEND_INTERVAL;
+  return { state: { last: send ? ev.now : last }, send: send };
+}
+
+// Keyboard focus in the flyout. order: [{ id, kind }] top to bottom (the tiles, then the
+// sliders), kind "tile" or "slider"; columns: the tile grid's. key: Tab, Backtab, Up, Down,
+// Left, Right. Returns the id that has focus after the key (Left and Right on a slider are
+// the slider's own, ±SLIDER_STEP). With nothing focused yet any of these keys lands on the first.
+function moveFocus(order, current, key, columns) {
+  var list = order || [];
+  if (list.length === 0) return "";
+  var at = -1;
+  for (var i = 0; i < list.length; i++) if (list[i].id === current) at = i;
+  if (at < 0) return list[0].id;
+  var tilesEnd = 0;
+  while (tilesEnd < list.length && list[tilesEnd].kind === "tile") tilesEnd++;
+  var cols = Math.max(1, columns || 1);
+  var to = at;
+  if (key === "Tab") to = (at + 1) % list.length;
+  else if (key === "Backtab") to = (at + list.length - 1) % list.length;
+  else if (list[at].kind === "tile") {
+    if (key === "Right") to = Math.min(at + 1, tilesEnd - 1);
+    else if (key === "Left") to = Math.max(at - 1, 0);
+    else if (key === "Down") to = at + cols < tilesEnd ? at + cols : (tilesEnd < list.length ? tilesEnd : at);
+    else if (key === "Up") to = at - cols >= 0 ? at - cols : at;
+  } else {
+    if (key === "Down") to = Math.min(at + 1, list.length - 1);
+    else if (key === "Up") to = at - 1 >= tilesEnd ? at - 1 : (tilesEnd > 0 ? tilesEnd - 1 : at);
+  }
+  return list[to].id;
+}
+
+// Which monitor's Quick Settings is open after a toggle on `requested` (a click on its Status
+// button, or the IPC call on the focused monitor): "" closes, another name moves it. Nothing
+// opens while the state it reads is not loaded.
+function toggleScreen(current, requested, ready) {
+  if (!ready) return "";
+  if (!requested) return current || "";
+  return current === requested ? "" : requested;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     GLYPH: GLYPH,
@@ -181,5 +286,16 @@ if (typeof module !== "undefined" && module.exports) {
     parseDnd: parseDnd,
     parseBrightness: parseBrightness,
     command: command,
+    tileLabel: tileLabel,
+    tileOn: tileOn,
+    tileGlyph: tileGlyph,
+    tileSub: tileSub,
+    tileAction: tileAction,
+    stepPercent: stepPercent,
+    dragSend: dragSend,
+    moveFocus: moveFocus,
+    toggleScreen: toggleScreen,
+    SEND_INTERVAL: SEND_INTERVAL,
+    SLIDER_STEP: SLIDER_STEP,
   };
 }

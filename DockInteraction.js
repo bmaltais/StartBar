@@ -17,12 +17,12 @@
 // Revealed once any of the flags below has held for the reveal delay, and
 // Hidden again once none has for the hide delay. `menu` holds the Dock up for
 // a whole Item or Preview menu visit, `barMenu` for the Bar menu's, `startMenu`
-// for the Start menu's, `drag` for a whole drag, and `stack` for as long as a
+// for the Start menu's, `quickSettings` for the Quick Settings flyout's, `drag` for a whole drag, and `stack` for as long as a
 // Section opened by hover stays open (DockFold.js), independent of hover,
 // since the pointer leaves both the strip and the Dock then. Each holder has
 // its own flag, so one closing never drops another's hold.
 
-var REVEAL_FLAGS = ["strip", "dock", "bar", "start", "status", "preview", "menu", "barMenu", "startMenu", "drag", "stack"];
+var REVEAL_FLAGS = ["strip", "dock", "bar", "start", "status", "preview", "menu", "barMenu", "startMenu", "quickSettings", "drag", "stack"];
 
 function initialReveal() {
   var flags = {};

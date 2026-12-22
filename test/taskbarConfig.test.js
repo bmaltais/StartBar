@@ -71,6 +71,7 @@ test("bar defaults: always visible, left-aligned, theme colours, built-in Start 
     keySnapPicker: "super+z",
     keyShowDesktop: "super+d",
     keyStartMenu: "",
+    keyQuickSettings: "",
     keySettings: "",
   });
 });

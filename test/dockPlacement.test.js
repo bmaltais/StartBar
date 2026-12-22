@@ -146,3 +146,10 @@ test("the Quick Settings flyout stays on screen", () => {
   assert.equal(quickSettings("left", { block: { x: 4, y: 0, width: 42, height: 40 } }).y, m);
   assert.equal(quickSettings("right", { block: { x: 1874, y: 1200, width: 42, height: 78 } }).y, 1054 - 420 - m);
 });
+
+test("union is the box around the visible rectangles, ignoring empty or missing ones", () => {
+  assert.deepEqual(P.union([{ x: 1700, y: 1010, width: 60, height: 34 }, { x: 1764, y: 1010, width: 140, height: 34 }]), { x: 1700, y: 1010, width: 204, height: 34 });
+  assert.deepEqual(P.union([{ x: 4, y: 900, width: 42, height: 40 }, { x: 4, y: 944, width: 42, height: 78 }]), { x: 4, y: 900, width: 42, height: 122 });
+  assert.deepEqual(P.union([{ x: 0, y: 0, width: 0, height: 20 }, { x: 5, y: 6, width: 7, height: 8 }, null]), { x: 5, y: 6, width: 7, height: 8 });
+  assert.deepEqual(P.union([]), { x: 0, y: 0, width: 0, height: 0 });
+});

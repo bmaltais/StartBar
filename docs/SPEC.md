@@ -99,18 +99,19 @@ With `startCommand: "builtin"`, the default, the Start button opens StartBar's o
 
 ## Quick Settings
 
-Specified here ahead of the code (ADR 0005, issue #151): `showQuickSettings` and everything below are added in StartBar 2.1.0. Built so far: the setting, the state it reads and the Status button (a click only marks Quick Settings open for now); the flyout, the keys, the IPC and the Command key are still to come.
+Added in StartBar 2.1.0 (ADR 0005, issue #151): `showQuickSettings`, the Status button, the flyout, the keys, the IPC calls and the Command key below.
 
 - `showQuickSettings` (off by default) shows the Status button and enables the flyout. Off, nothing below exists and nothing is read.
 - The flyout is a card inside the Dock's own panel, like the Start menu (not a separate window), placed as in "The Dock's position". The card is `Style.space(360)` wide, in the bar's colours (`colorScheme` applies), with the menu radius and shadow.
 - Top, tiles in a 3-column grid, in order: Wi-Fi (with the network's name under it), Bluetooth, Do Not Disturb. A tile is filled with the accent colour when on, and a click switches it. A tile is absent when its source is: no Wi-Fi device, no Bluetooth adapter, or Do Not Disturb cannot be read.
 - Then, in order: a brightness row (only with a backlight), a volume row (the speaker glyph mutes and unmutes, then a slider and the percentage), and a footer with the battery glyph, its percentage and "Charging" (only with a battery).
-- With none of those, the Status button still shows the volume.
+- With none of those, the Status button still shows the volume, and a flyout with nothing in it says "Nothing to control here".
+- The tile's second line is the network's name under Wi-Fi (cut to 64 characters and to the tile, drawn as plain text; "Off", "Connected" or "Not connected" when there is none), "On" or "Off" under the others.
 - Reads are taken in process (Quickshell's networking, Bluetooth, PipeWire and UPower modules; Do Not Disturb with `omarchy-shell notifications isDnd` and the backlight with `brightnessctl`, both when the flyout opens and after a change). Every change is one fixed command with an argument list and no shell: Wi-Fi `omarchy-network-wifi on|off`, Bluetooth `bluetoothctl power on|off`, Do Not Disturb `omarchy-toggle-notification-silencing`, volume `wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ N`, mute `wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle`, brightness `brightnessctl -c backlight set N%`. The volume stays between 0 and 100 %, the brightness between 1 and 100 %. A change that fails leaves the tile as read.
 - If a module the reads need is missing (a Quickshell update), the Status button and flyout are left out and the rest of the Dock works.
 - Glyphs are Nerd Font code points in the shell's monospace font; the Wi-Fi shows four steps of signal, the speaker four (muted, low, medium, high), the battery tenths with a bolt while charging. No image assets.
-- Keys in the flyout: Tab and the arrows move between tiles and sliders, Space or Return switch a tile, Left and Right on a slider change it by 5 %, Escape closes. A slider sends its value when released and at most every 100 ms while dragged.
-- Opened from the keyboard by `omarchy-shell io.github.bmaltais.startbar quickSettings` on the focused monitor (`closeQuickSettings` closes it) and, with the Command key `keyQuickSettings` (unset by default), by that key.
+- Keys in the flyout (it takes the keyboard while it is open): Tab and Shift+Tab step through the tiles then the sliders, the arrows move across the tile grid and down to the sliders, Space or Return switch the focused tile (on the volume row they mute), Left and Right on a slider change it by 5 %, Escape closes. The focus ring shows only after a key has been pressed. A slider sends its value on every key step, on release, and at most every 100 ms while dragged.
+- Opened from the keyboard by `omarchy-shell io.github.bmaltais.startbar quickSettings` on the focused monitor (`closeQuickSettings` closes it) and, with the Command key `keyQuickSettings` (unset by default, bound only while `showQuickSettings` is on), by that key. The IPC call does nothing while `showQuickSettings` is off.
 
 ## Configuration
 

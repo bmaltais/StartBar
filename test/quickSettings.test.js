@@ -211,7 +211,7 @@ test("only QuickSettingsState.qml imports the modules a Quickshell update could 
 });
 
 test("the new QML never writes to the system in process: no volume, mute, enabled or Wi-Fi assignment", () => {
-  for (const file of ["QuickSettingsState.qml", "StatusButton.qml"]) {
+  for (const file of ["QuickSettingsState.qml", "StatusButton.qml", "QuickSettingsView.qml", "QuickTile.qml", "QuickSlider.qml"]) {
     const code = readQml(file);
     assert.deepEqual(code.match(/\.(volume|muted|enabled|wifiEnabled|powered|state)\s*=(?!=)/g) || [], [], file);
     assert.deepEqual(code.match(/\b(Networking|Bluetooth|Pipewire|UPower)\.\w+\s*=(?!=)/g) || [], [], file);
@@ -242,4 +242,123 @@ test("the Status button takes a left click only, so a right click reaches the ba
   const code = readQml("StatusButton.qml");
   assert.match(code, /acceptedButtons: Qt\.LeftButton/);
   assert.equal((code.match(/MouseArea \{/g) || []).length, 1);
+});
+
+// --- The flyout's pure logic ---
+
+test("each tile has a label, a glyph that follows its state, and a sub line (the network's name for Wi-Fi)", () => {
+  assert.deepEqual(["wifi", "bluetooth", "dnd"].map(Q.tileLabel), ["Wi-Fi", "Bluetooth", "Do not disturb"]);
+  assert.equal(Q.tileLabel("nope"), "");
+  const on = { wifiPresent: true, wifiOn: true, signalStrength: 0.9, ssid: "Home", btOn: true, dnd: 1 };
+  const off = { wifiPresent: true, wifiOn: false, signalStrength: -1, ssid: "", btOn: false, dnd: 0 };
+  assert.deepEqual(["wifi", "bluetooth", "dnd"].map((n) => Q.tileOn(n, on)), [true, true, true]);
+  assert.deepEqual(["wifi", "bluetooth", "dnd"].map((n) => Q.tileOn(n, off)), [false, false, false]);
+  assert.equal(Q.tileOn("dnd", { dnd: -1 }), false);
+  assert.equal(Q.tileGlyph("wifi", on), G.wifiSignal[3]);
+  assert.equal(Q.tileGlyph("wifi", off), G.wifiOff);
+  assert.equal(Q.tileGlyph("bluetooth", on), G.bluetoothOn);
+  assert.equal(Q.tileGlyph("bluetooth", off), G.bluetoothOff);
+  assert.equal(Q.tileGlyph("dnd", on), G.dndOn);
+  assert.equal(Q.tileGlyph("dnd", off), G.dndOff);
+  assert.equal(Q.tileSub("wifi", on), "Home");
+  assert.equal(Q.tileSub("wifi", off), "Off");
+  assert.equal(Q.tileSub("wifi", { wifiOn: true, signalStrength: -1, ssid: "" }), "Not connected");
+  assert.equal(Q.tileSub("wifi", { wifiOn: true, signalStrength: 0.5, ssid: "" }), "Connected");
+  assert.equal(Q.tileSub("bluetooth", on), "On");
+  assert.equal(Q.tileSub("dnd", off), "Off");
+});
+
+test("a click on a tile asks for the opposite, and every action is one the argv table accepts", () => {
+  assert.deepEqual(Q.tileAction("wifi", { wifiOn: true }), { name: "wifi", value: false });
+  assert.deepEqual(Q.tileAction("wifi", { wifiOn: false }), { name: "wifi", value: true });
+  assert.deepEqual(Q.tileAction("bluetooth", { btOn: false }), { name: "bluetooth", value: true });
+  assert.deepEqual(Q.tileAction("dnd", { dnd: 0 }), { name: "dnd", value: undefined });
+  assert.equal(Q.tileAction("other", {}), null);
+  for (const name of ["wifi", "bluetooth", "dnd"]) {
+    const action = Q.tileAction(name, { wifiOn: true, btOn: true, dnd: 1 });
+    assert.ok(Q.command(action.name, action.value), name);
+  }
+});
+
+test("a slider key moves it by 5 percent and stays in 0..100", () => {
+  assert.equal(Q.stepPercent(50, 1), 55);
+  assert.equal(Q.stepPercent(50, -1), 45);
+  assert.equal(Q.stepPercent(98, 1), 100);
+  assert.equal(Q.stepPercent(2, -1), 0);
+  assert.equal(Q.stepPercent(NaN, 1), 5);
+});
+
+test("a drag sends at most every 100 ms and always on release", () => {
+  let st = { last: -Infinity };
+  const sends = [];
+  for (const [type, now] of [["move", 0], ["move", 30], ["move", 99], ["move", 100], ["move", 150], ["move", 205], ["release", 210]]) {
+    const out = Q.dragSend(st, { type, now });
+    st = out.state;
+    sends.push(out.send);
+  }
+  assert.deepEqual(sends, [true, false, false, true, false, true, true]);
+  assert.equal(Q.dragSend(undefined, { type: "move", now: 5 }).send, true);
+});
+
+test("keyboard focus: Tab wraps, arrows move through the tile grid then the sliders", () => {
+  const order = [
+    { id: "wifi", kind: "tile" }, { id: "bluetooth", kind: "tile" }, { id: "dnd", kind: "tile" },
+    { id: "brightness", kind: "slider" }, { id: "volume", kind: "slider" },
+  ];
+  const go = (current, key) => Q.moveFocus(order, current, key, 3);
+  assert.equal(go("", "Tab"), "wifi");
+  assert.equal(go("nope", "Down"), "wifi");
+  assert.equal(go("wifi", "Tab"), "bluetooth");
+  assert.equal(go("volume", "Tab"), "wifi");
+  assert.equal(go("wifi", "Backtab"), "volume");
+  assert.equal(go("wifi", "Right"), "bluetooth");
+  assert.equal(go("dnd", "Right"), "dnd");
+  assert.equal(go("wifi", "Left"), "wifi");
+  assert.equal(go("bluetooth", "Down"), "brightness");
+  assert.equal(go("brightness", "Down"), "volume");
+  assert.equal(go("volume", "Down"), "volume");
+  assert.equal(go("volume", "Up"), "brightness");
+  assert.equal(go("brightness", "Up"), "dnd");
+  assert.equal(go("wifi", "Up"), "wifi");
+  assert.equal(go("brightness", "Left"), "brightness");
+  // two rows of tiles
+  const wide = [0, 1, 2, 3].map((i) => ({ id: "t" + i, kind: "tile" }));
+  assert.equal(Q.moveFocus(wide, "t0", "Down", 3), "t3");
+  assert.equal(Q.moveFocus(wide, "t3", "Up", 3), "t0");
+  assert.equal(Q.moveFocus(wide, "t1", "Down", 3), "t1");
+  assert.equal(Q.moveFocus([], "x", "Tab", 3), "");
+});
+
+test("a toggle opens on the asked monitor, closes on the same one, moves to another, and does nothing before the state loads", () => {
+  assert.equal(Q.toggleScreen("", "DP-1", true), "DP-1");
+  assert.equal(Q.toggleScreen("DP-1", "DP-1", true), "");
+  assert.equal(Q.toggleScreen("DP-1", "HDMI-A-1", true), "HDMI-A-1");
+  assert.equal(Q.toggleScreen("", "DP-1", false), "");
+  assert.equal(Q.toggleScreen("DP-1", "DP-1", false), "");
+  assert.equal(Q.toggleScreen("DP-1", "", true), "DP-1");
+});
+
+test("the flyout draws the state and asks `run` for changes: it starts no process and imports nothing of Quickshell", () => {
+  for (const file of ["QuickSettingsView.qml", "QuickTile.qml", "QuickSlider.qml"]) {
+    const code = readQml(file);
+    assert.doesNotMatch(code, /execDetached|\bProcess\b|import Quickshell/, file);
+    assert.doesNotMatch(code, /\bColor\./, file + " takes its colours from properties");
+  }
+  const view = readQml("QuickSettingsView.qml");
+  const runs = (view.match(/\.run\([^)]*\)/g) || []).sort();
+  assert.deepEqual(runs, ['.run("mute")', ".run(action.name, action.value)", ".run(name, percent / 100)"].sort());
+});
+
+test("Service.qml wires the flyout: IPC, one monitor, the Start menu exclusion, the keyboard, the mask and the Dock hold", () => {
+  const code = readQml("Service.qml");
+  assert.match(code, /function quickSettings\(\): void \{ root\.toggleQuickSettings\(root\.focusedScreenName\(\)\) \}/);
+  assert.match(code, /function closeQuickSettings\(\): void \{ root\.quickSettingsScreen = "" \}/);
+  assert.match(code, /QuickSettings\.toggleScreen\(root\.quickSettingsScreen, screenName, root\.quickSettingsReady\)/);
+  assert.match(code, /keyboardFocus: \(startMenu\.open \|\| panel\.quickOpen\) \? WlrKeyboardFocus\.Exclusive/);
+  assert.match(code, /Region \{ item: quickSettings \}/);
+  assert.match(code, /Region \{ item: quickDismiss \}/);
+  assert.match(code, /revealState\.set\("quickSettings", quickSettings\.open\)/);
+  assert.match(code, /if \(startMenu\.open\) root\.quickSettingsScreen = ""/);
+  assert.match(code, /startMenu\.send\(\{ type: "command", action: "close" \}\)/);
+  assert.match(code, /colSurface: root\.colPopupBackground[\s\S]*cardRadius: root\.menuRadius[\s\S]*shadowSize: root\.menuShadow/);
 });

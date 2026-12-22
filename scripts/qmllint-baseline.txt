@@ -1,6 +1,12 @@
 MonitorPicker.qml	import	Failed to import qs.Commons. Are your import paths set up properly?
 MonitorPicker.qml	import	Warnings occurred while importing module "qs.Commons":
 MonitorPicker.qml	unqualified	Style
+QuickSettingsView.qml	unqualified	Style
+QuickSettingsView.qml	unqualified	Util
+QuickSlider.qml	unqualified	Style
+QuickSlider.qml	unqualified	Util
+QuickTile.qml	unqualified	Style
+QuickTile.qml	unqualified	Util
 Service.qml	import	Failed to import qs.Ui. Are your import paths set up properly?
 Service.qml	import	PanelToolTip was not found. Did you add all imports and dependencies?
 Service.qml	import	Warnings occurred while importing module "qs.Ui":
