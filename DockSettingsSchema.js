@@ -35,6 +35,7 @@ function settingsSchema() {
         { key: "transparent", label: "Transparent bar", type: "bool", hint: "Icons only, no background" },
         { key: "opacity", label: "Bar opacity", type: "slider", min: 0, max: 1, step: 0.05, enabledWhen: { key: "transparent", is: false } },
         { key: "showClock", label: "Clock", type: "bool" },
+        { key: "showQuickSettings", label: "Quick Settings", type: "bool", hint: "Network, volume and battery icons before the clock" },
         { key: "showWorkspaceBadge", label: "Workspace badge", type: "bool", hint: "Workspace number or name over each icon" },
         { key: "autoHide", label: "Auto-hide", type: "bool", hint: "Hide the bar until the pointer rests on the bottom edge" },
         { key: "reserveSpace", label: "Reserve space", type: "bool", hint: "Windows stop at the Dock instead of running under it", enabledWhen: { key: "autoHide", is: false } },

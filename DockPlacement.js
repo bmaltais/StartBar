@@ -1,8 +1,8 @@
 // Pure popup placement (docs/SPEC.md "The Dock's position", "Input"; vocabulary
-// in CONTEXT.md). Where a Preview, the Item menu, the Bar menu, its submenu and
-// the Start menu go, for each edge the Dock can sit on. Positions are pixels in
-// the panel's own coordinates, the same space the rectangles of DockGeometry.js
-// are in. No Quickshell or QML imports, so the exact same file loads as a JS
+// in CONTEXT.md). Where a Preview, the Item menu, the Bar menu, its submenu,
+// the Start menu and the Quick Settings flyout go, for each edge the Dock can
+// sit on. Positions are pixels in the panel's own coordinates, the same space
+// the rectangles of DockGeometry.js are in. No Quickshell or QML imports, so the exact same file loads as a JS
 // import inside the shell and via `require` under Node for the test suite.
 //
 // Each function takes the Dock's edge as DockGeometry.edge() describes it
@@ -96,6 +96,49 @@ function startMenu(opts) {
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+// Where the Quick Settings flyout's card goes. opts: { edge, block { x, y, width,
+// height } (the end block: the Status button and the clock, from DockGeometry's
+// `status` and `clock`), size { width, height }, panel { width, height },
+// barHeight, margin, gap }. It stands above a bottom Dock, below a top one, with
+// its far side at the panel's, `margin` in, as the Windows 11 flyout does; beside a
+// side Dock its foot is level with the end block's foot. It stays on screen.
+function quickSettings(opts) {
+  var e = opts.edge;
+  var size = opts.size;
+  var panel = opts.panel;
+  var margin = opts.margin;
+  var x;
+  var y;
+  if (e.vertical) {
+    x = e.right ? panel.width - opts.barHeight - size.width - opts.gap : opts.barHeight + opts.gap;
+    y = clamp(opts.block.y + opts.block.height - size.height, margin, panel.height - size.height - margin);
+  } else {
+    x = Math.max(margin, panel.width - size.width - margin);
+    y = e.top ? opts.barHeight + opts.gap : Math.max(margin, panel.height - opts.barHeight - size.height - opts.gap);
+  }
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+// The rectangle that holds every visible one of `rects` ({ x, y, width, height }, one with no
+// size or a missing one left out): the end block, from the Status button and the clock.
+function union(rects) {
+  var box = null;
+  (rects || []).forEach(function (r) {
+    if (!r || !(r.width > 0) || !(r.height > 0)) return;
+    if (!box) {
+      box = { x: r.x, y: r.y, width: r.width, height: r.height };
+      return;
+    }
+    var right = Math.max(box.x + box.width, r.x + r.width);
+    var bottom = Math.max(box.y + box.height, r.y + r.height);
+    box.x = Math.min(box.x, r.x);
+    box.y = Math.min(box.y, r.y);
+    box.width = right - box.x;
+    box.height = bottom - box.y;
+  });
+  return box || { x: 0, y: 0, width: 0, height: 0 };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     beside: beside,
@@ -104,5 +147,7 @@ if (typeof module !== "undefined" && module.exports) {
     submenu: submenu,
     startMenuRoom: startMenuRoom,
     startMenu: startMenu,
+    quickSettings: quickSettings,
+    union: union,
   };
 }

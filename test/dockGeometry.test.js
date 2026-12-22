@@ -330,3 +330,80 @@ test("a stack's icons are 0.82 of the icon, each offset 0.42 of that along the b
   assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 16, false), 39 + 16 * 2);
   assert.equal(G.slotLength({ kind: "stack", count: 3 }, 48, 8, true), 39 + 16 * 2, "a column measures a stack the same way along y");
 });
+
+// --- The Status button, before the clock (docs/SPEC.md "The bar") ---
+
+const status = () => ({ visible: true, width: 36, height: 36 });
+
+test("bottom: the Status button stands 4 px before the clock, centred across the bar", () => {
+  const l = G.layout(opts("bottom", { status: status() }));
+  assert.deepEqual(l.status, { x: 1804, y: 1011, width: 36, height: 36 });
+  // The clock is where it was.
+  assert.deepEqual(l.clock, { x: 1844, y: 1014, width: 60, height: 30 });
+  assert.equal(l.status.x + l.status.width + G.END_GAP, l.clock.x);
+});
+
+test("top mirrors it, and a column stacks the Status button above the clock", () => {
+  assert.deepEqual(G.layout(opts("top", { status: status() })).status, { x: 1804, y: 7, width: 36, height: 36 });
+  const left = G.layout(opts("left", { status: status() }));
+  assert.deepEqual(left.status, { x: 7, y: 968, width: 36, height: 36 });
+  assert.deepEqual(left.clock, { x: 5, y: 1008, width: 40, height: 30 });
+  assert.equal(left.status.y + left.status.height + G.END_GAP, left.clock.y);
+  assert.deepEqual(G.layout(opts("right", { status: status() })).status, { x: 1877, y: 968, width: 36, height: 36 });
+});
+
+test("with no clock the Status button takes the block's far end, 16 px in", () => {
+  const noClock = { clock: { visible: false, width: 0, height: 0 } };
+  assert.deepEqual(G.layout(opts("bottom", Object.assign({ status: status() }, noClock))).status, { x: 1868, y: 1011, width: 36, height: 36 });
+  assert.deepEqual(G.layout(opts("left", Object.assign({ status: status() }, noClock))).status, { x: 7, y: 1002, width: 36, height: 36 });
+});
+
+test("an absent or hidden Status button takes no room and changes nothing else", () => {
+  for (const position of G.POSITIONS) {
+    const plain = G.layout(opts(position));
+    for (const hidden of [undefined, { visible: false, width: 36, height: 36 }]) {
+      const l = G.layout(opts(position, { status: hidden }));
+      for (const name of ["bar", "border", "strip", "start", "clock", "row"]) assert.deepEqual(l[name], plain[name], `${position} ${name}`);
+      assert.equal(l.status.width, 0);
+      assert.equal(l.status.height, 0);
+    }
+    assert.deepEqual(G.rowBounds(opts(position, { status: { visible: false, width: 36, height: 36 } })), G.rowBounds(opts(position)));
+  }
+});
+
+test("the end block's room is the Status button, the gap and the clock, with the clock's own margins", () => {
+  // A row: (36 + 4 + 60) + 32; a column: (36 + 4 + 30) + 16 (the old clock: 60 + 32 and 30 + 16).
+  assert.equal(G.rowBounds(opts("bottom", { status: status() })).max, 1920 - 132);
+  assert.equal(G.rowBounds(opts("left", { status: status() })).max, 1054 - 86);
+  // With no clock, the Status button alone: 36 + 32 and 36 + 16.
+  const noClock = { clock: { visible: false, width: 0, height: 0 } };
+  assert.equal(G.rowBounds(opts("bottom", Object.assign({ status: status() }, noClock))).max, 1920 - 68);
+  assert.equal(G.rowBounds(opts("left", Object.assign({ status: status() }, noClock))).max, 1054 - 52);
+});
+
+test("the Status button's room is taken off the Items' length, so icons shrink as for the clock", () => {
+  const withClock = { clock: { visible: true, width: 60, height: 30 } };
+  const plain = fit("bottom", 40, withClock);
+  const wide = fit("bottom", 40, Object.assign({ status: { visible: true, width: 120, height: 36 } }, withClock));
+  assert.ok(wide < plain, `${wide} < ${plain}`);
+  const column = fit("left", 24, { clock: { visible: true, width: 40, height: 30 } });
+  assert.ok(fit("left", 24, { clock: { visible: true, width: 40, height: 30 }, status: { visible: true, width: 36, height: 120 } }) < column);
+  // A hidden one shrinks nothing, and the room is less by exactly the block's growth.
+  assert.equal(fit("bottom", 40, { status: { visible: false, width: 120, height: 36 } }), fit("bottom", 40));
+  // 12 Items of icon 40 are 694 long: they fit the 704 px of room without the Status button and not the 624 with it.
+  const room = { position: "bottom", panelWidth: 1000, panelHeight: 80, edgePad: 12, pad: 16, spacing: 2, start: { size: 40 }, clock: { visible: true, width: 60, height: 30 } };
+  assert.equal(G.fitsAt(room, G.itemRows(12), 40), true);
+  assert.equal(G.fitsAt(Object.assign({ status: { visible: true, width: 36, height: 36 } }, room), G.itemRows(12), 40), false);
+});
+
+test("every edge keeps the Status button inside the bar's thickness and clear of the Items", () => {
+  for (const position of G.POSITIONS) {
+    const l = G.layout(opts(position, { status: status() }));
+    const e = G.edge(position);
+    const near = e.vertical ? l.status.x - l.bar.x : l.status.y - l.bar.y;
+    const far = near + (e.vertical ? l.status.width : l.status.height);
+    assert.ok(near >= 0 && far <= 50, `${position} ${near}..${far}`);
+    const rowEnd = e.vertical ? l.row.y + l.row.height : l.row.x + l.row.width;
+    assert.ok(rowEnd <= (e.vertical ? l.status.y : l.status.x), position);
+  }
+});

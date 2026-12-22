@@ -75,6 +75,7 @@ test("the Dock and what rises from it take colours from the palette, not the the
     });
   };
   check("StartMenuView.qml", read("StartMenuView.qml").split("\n"), 1);
+  for (const file of ["StatusButton.qml", "QuickSettingsState.qml"]) check(file, read(file).split("\n"), 1);
   const service = read("Service.qml").split("\n");
   const perMonitor = service.findIndex((line) => /^  Variants \{/.test(line));
   assert.ok(perMonitor > 0, "Service.qml no longer has the per-monitor Variants block this test looks for");

@@ -56,8 +56,9 @@ The rules live in pure JavaScript modules with no Quickshell imports, so they ru
 | `DockSettingsSchema.js` | The settings window's pages and fields (`settingsSchema`: groups of fields with their type, range and `enabledWhen`); `DockConfig.settingsSchema` is the same function |
 | `DockSettingsWindow.js` | The settings window's search over `settingsSchema` and whether a field is enabled |
 | `DockInteraction.js` | Reveal and hide (one hold per holder: strip, dock, menus, Start menu, drag), and where a dragged Item lands (`dragMove`, `slotShift`, `clampGhostX`, `landingStart`: all from the rows' slot offsets, not `index * step`; `dragRebase` when the rows change under a drag) |
-| `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots; `slotLength`, `labelLead` and `slotOffsets`: the length of each row (Item, label with its gap from the Section before, stack, split) along the bar and where it starts, which fit and drag both use; `fitsAt`, `rowBounds` and `holdOrigin`: whether rows fit at an icon size, and where the row's origin goes to keep an opening Section's start under the pointer). The QML binds to these instead of choosing per edge |
-| `DockPlacement.js` | Where popups stand for the Dock's edge: a Preview and the Item menu beside their Item, the Bar menu beside the bar, its submenu, the Start menu (`beside`, `barTarget`, `submenu`, `startMenu`, `slide`) |
+| `DockGeometry.js` | Where the bar and what stands on it sit on each of the four edges (`layout`: the bar, Reveal Strip, Start button, clock, the optional Status button before the clock (`status` input, `END_GAP`) and Items as rectangles; `iconSize`; `slot` and `dots` for an Item's icon and running dots; `slotLength`, `labelLead` and `slotOffsets`: the length of each row (Item, label with its gap from the Section before, stack, split) along the bar and where it starts, which fit and drag both use; `fitsAt`, `rowBounds` and `holdOrigin`: whether rows fit at an icon size, and where the row's origin goes to keep an opening Section's start under the pointer). The QML binds to these instead of choosing per edge |
+| `DockPlacement.js` | Where popups stand for the Dock's edge: a Preview and the Item menu beside their Item, the Bar menu beside the bar, its submenu, the Start menu and the Quick Settings flyout (`beside`, `barTarget`, `submenu`, `startMenu`, `quickSettings`, `slide`), and `union`, the box round the end block's rectangles |
+| `QuickSettings.js` | Quick Settings (`showQuickSettings`): the Status button's glyphs (`networkGlyph`, `volumeGlyph`, `batteryGlyph`, `statusGlyphs`), which tiles and rows the flyout shows for what the machine has (`tiles`, `rows`), each tile's label, glyph, sub line and click (`tileLabel`, `tileGlyph`, `tileSub`, `tileOn`, `tileAction`), a slider's key step and its send rate (`stepPercent`, `dragSend`), keyboard focus (`moveFocus`), which monitor's flyout is open after a toggle (`toggleScreen`), `percentText`, and `command`, the one table of argv writes (Wi-Fi, Bluetooth, Do Not Disturb, volume, mute, brightness; an unknown name or a bad value returns null) |
 | `HyprlandScript.js` | What every Hyprland command is built from: the address check (`normalizedAddress`), the argv shape (`argv`), the cursor:no_warps guard (`NO_WARPS`, `WARPS_BACK`) and `unsetFullscreen`. The `Dock*.js` command modules `.import` it |
 | `DockHyprland.js` | How to ask Hyprland for each thing the Dock wants: focus, raise, close, move to a workspace (`moveWindows`), Window-state rows, Peek. Returns the command; tests run `bash -n` over every script |
 | `HiddenWindows.js` | Windows hidden on a special workspace, and how they come back: the workspace names (`kind`, `isSpecial`), Show desktop's state file (its path, columns, the `place` and `restore` shell functions) shared by `DockShowDesktop.js` and the click path in `DockHyprland.js`. Modules `.import` it; `test/qmlimport.js` lets Node load such files |
@@ -101,9 +102,10 @@ It is one long file. Search for these names:
 | `rowFeed`, `reorder` | Each panel's Rows (`DockRows.qml`) and the workspace reorder a label drop starts (`ReorderRunner.qml`) |
 | `syncCommandKeys` | Reads `hyprctl -j binds` and runs what `CommandKeys.reconcile` says |
 | `dockRow` | The rows (Items, and with Sections labels, splits, stacks), drag and drop: `DragShift.qml` steps the rows aside, `finishDrag` stores a drop (`placeItem` in classic mode, `dropInSections` with Sections) |
+| `quickSettingsLoader`, `statusButton`, `quickSettings`, `quickDismiss`, `quickSettingsScreen` | Quick Settings: the Loader that loads `QuickSettingsState.qml` only while `showQuickSettings` is on, the Status button before the clock (placed by `panel.geo.status`), the flyout (`QuickSettingsView.qml`, placed by `DockPlacement.quickSettings`), its outside-click catcher, and the monitor whose Quick Settings is open (`toggleQuickSettings`; one at a time; opening it closes the Start menu and the reverse) |
 | `panel.geo`, `panel.edge` | Where everything on the Dock sits (`DockGeometry.layout`) and which edge it is on |
 
-The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
+The QML files beside it: `DockRows.qml` (a panel's Rows, the fold timers), `DockStack.qml`, `SectionLabel.qml` and `SectionSplit.qml` (what a Section draws), `SlotLength.qml`, `DragShift.qml` and `Appear.qml` (row length, stepping aside, appearing), `ReorderRunner.qml`, `StatusButton.qml` (the Status button's glyph strip), `QuickSettingsView.qml` with `QuickTile.qml` and `QuickSlider.qml` (the flyout, its tiles and its sliders: they draw the state and ask `run` for changes, nothing else) and `QuickSettingsState.qml` (what Quick Settings reads, and its one `run`; the only file that imports Quickshell's networking, Bluetooth, PipeWire and UPower modules), `StartMenuView.qml`, `SnapLayouts.qml`, `MonitorPicker.qml`, `KeyField.qml` and `PlainField.qml`.
 
 ### Checks
 
@@ -271,6 +273,23 @@ These need `"workspaceSections": true`.
 - [ ] The footer shows the account name and a `~/.face` picture in a circle; it offers Lock and Sign out, and the power button Restart and Shut down (try Lock first).
 - [ ] Keyboard focus returns to the previous window when the menu closes.
 - [ ] With a `startCommand` other than `builtin`, the Start button and the command run it and never open the menu.
+
+### Quick Settings
+
+Turn on `showQuickSettings`. Only you can check these: the test session shares the real radios, sound server and Do Not Disturb, so it never clicks a tile or slider. Battery and brightness need a laptop.
+
+- [ ] The Status button's glyphs follow real changes: the Wi-Fi's bars (and off), the speaker (muted, low, high), Bluetooth and sound changed from Omarchy's own panels.
+- [ ] Each tile really switches its radio or Do Not Disturb, and Omarchy's Do Not Disturb indicator follows; the Wi-Fi tile shows the network's name.
+- [ ] Bluetooth: turn it off in Omarchy's Bluetooth panel, then on from the tile; and off from the tile, then on in the panel. Both directions work (the tile never gets stuck), the glyph follows, and the state you leave it in survives a reboot.
+- [ ] Brightness: dragging the slider to the middle sets about half brightness (not 1 %); holding Left on it steps smoothly and the screen follows.
+- [ ] While the flyout is open, one click on the Start button closes it and opens the Start menu.
+- [ ] The volume slider and the speaker (mute) change real loudness; dragging is smooth, and Left or Right on it steps 5 %.
+- [ ] The flyout looks right and stands at the bottom right above the bar (and below a top Dock, beside a side Dock), in the dark and light schemes and with the theme.
+- [ ] Escape, a click outside and a second click on the Status button close it; opening the Start menu closes it and the reverse; the `quickSettings` command and, once set, `keyQuickSettings` toggle it.
+- [ ] With auto-hide on, the Dock stays up while the flyout is open and hides after it closes.
+- [ ] On a second monitor, only one monitor's flyout is open at a time.
+- [ ] On a laptop: the battery footer (glyph, percent, "Charging") and the brightness slider (the screen really dims, never to black).
+- [ ] A right click on the Status button opens the Bar menu.
 
 ### Bar menu and settings window
 

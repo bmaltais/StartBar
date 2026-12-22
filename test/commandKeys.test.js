@@ -29,10 +29,15 @@ test("capture spelling round-trips with SnapKeys", () => {
 
 test("desired: defaults, and the snap picker follows snapLayouts", () => {
   const by = (t) => Object.fromEntries(K.desired(t).map((d) => [d.command, d.chord]));
-  assert.deepEqual(by({ snapLayouts: true }), { snapPicker: "super+z", showDesktop: "super+d", startMenu: "", settings: "" });
+  assert.deepEqual(by({ snapLayouts: true }), { snapPicker: "super+z", showDesktop: "super+d", startMenu: "", quickSettings: "", settings: "" });
   assert.equal(by({ snapLayouts: false }).snapPicker, "");
   assert.equal(by({ snapLayouts: true, keyShowDesktop: "" }).showDesktop, "");
   assert.equal(by({ snapLayouts: true, keyStartMenu: "ctrl+u" }).startMenu, "ctrl+u");
+  // the Quick Settings key does nothing while the flyout is off
+  assert.equal(by({ keyQuickSettings: "ctrl+alt+q" }).quickSettings, "");
+  assert.equal(by({ showQuickSettings: true, keyQuickSettings: "ctrl+alt+q" }).quickSettings, "ctrl+alt+q");
+  const entry = K.COMMANDS.find((c) => c.key === "keyQuickSettings");
+  assert.deepEqual([entry.ipc, entry.needs, entry.fallback], ["quickSettings", "showQuickSettings", ""]);
 });
 
 test("hyprKey and modmask", () => {

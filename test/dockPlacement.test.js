@@ -110,3 +110,46 @@ test("the Start menu's room is the panel less a bar along the top or bottom and 
   assert.equal(P.startMenuRoom(edge("top"), 1054, 50, m, gap), 1054 - 50 - gap - m);
   assert.equal(P.startMenuRoom(edge("left"), 1054, 50, m, gap), 1054 - 2 * m);
 });
+
+// The end block (Status button and clock) of the 50 px bar of the 1920 × 1054 panel, as DockGeometry lays it out.
+const blocks = {
+  bottom: { x: 1780, y: 1008, width: 124, height: 42 },
+  top: { x: 1780, y: 4, width: 124, height: 42 },
+  left: { x: 4, y: 960, width: 42, height: 78 },
+  right: { x: 1874, y: 960, width: 42, height: 78 },
+};
+const quick = { width: 360, height: 420 };
+
+function quickSettings(position, extra) {
+  return P.quickSettings(Object.assign({
+    edge: edge(position), block: blocks[position], size: quick, panel: bounds, barHeight: 50, margin: m, gap,
+  }, extra));
+}
+
+test("the Quick Settings flyout rises from the bottom right, `margin` in from the panel's edge", () => {
+  assert.deepEqual(quickSettings("bottom"), { x: 1920 - 360 - m, y: 1054 - 50 - 420 - gap });
+  assert.deepEqual(quickSettings("top"), { x: 1920 - 360 - m, y: 50 + gap });
+});
+
+test("beside a side Dock the Quick Settings flyout's foot is level with the end block's", () => {
+  const left = quickSettings("left");
+  assert.deepEqual(left, { x: 50 + gap, y: 960 + 78 - 420 });
+  assert.equal(left.y + quick.height, blocks.left.y + blocks.left.height);
+  assert.deepEqual(quickSettings("right"), { x: 1920 - 50 - 360 - gap, y: 960 + 78 - 420 });
+});
+
+test("the Quick Settings flyout stays on screen", () => {
+  // A card taller than the room above the bar is pinned to the top margin; one wider than the panel to the left margin.
+  assert.equal(quickSettings("bottom", { size: { width: 360, height: 2000 } }).y, m);
+  assert.equal(quickSettings("bottom", { size: { width: 3000, height: 420 } }).x, m);
+  // A block near the top of a side Dock cannot lift the card above the margin; one past the foot cannot push it below.
+  assert.equal(quickSettings("left", { block: { x: 4, y: 0, width: 42, height: 40 } }).y, m);
+  assert.equal(quickSettings("right", { block: { x: 1874, y: 1200, width: 42, height: 78 } }).y, 1054 - 420 - m);
+});
+
+test("union is the box around the visible rectangles, ignoring empty or missing ones", () => {
+  assert.deepEqual(P.union([{ x: 1700, y: 1010, width: 60, height: 34 }, { x: 1764, y: 1010, width: 140, height: 34 }]), { x: 1700, y: 1010, width: 204, height: 34 });
+  assert.deepEqual(P.union([{ x: 4, y: 900, width: 42, height: 40 }, { x: 4, y: 944, width: 42, height: 78 }]), { x: 4, y: 900, width: 42, height: 122 });
+  assert.deepEqual(P.union([{ x: 0, y: 0, width: 0, height: 20 }, { x: 5, y: 6, width: 7, height: 8 }, null]), { x: 5, y: 6, width: 7, height: 8 });
+  assert.deepEqual(P.union([]), { x: 0, y: 0, width: 0, height: 0 });
+});

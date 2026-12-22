@@ -28,6 +28,7 @@ var COMMANDS = [
   { key: "keySnapPicker", command: "snapPicker", ipc: "openSnapPicker", label: "Snap picker", fallback: "super+z", needs: "snapLayouts" },
   { key: "keyShowDesktop", command: "showDesktop", ipc: "showDesktop", label: "Show desktop", fallback: "super+d" },
   { key: "keyStartMenu", command: "startMenu", ipc: "startMenu", label: "Start menu", fallback: "" },
+  { key: "keyQuickSettings", command: "quickSettings", ipc: "quickSettings", label: "Quick Settings", fallback: "", needs: "showQuickSettings" },
   { key: "keySettings", command: "settings", ipc: "settings", label: "Settings", fallback: "" },
 ];
 

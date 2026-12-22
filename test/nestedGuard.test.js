@@ -18,7 +18,7 @@ const t = (name, fn) => test(name, { skip }, fn);
 const StartMenuActions = require("../StartMenuActions.js");
 
 // Builds the guard in a new folder and returns what the test needs to run its commands.
-function build() {
+function build(extras = []) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "guard-test-"));
   const standIn = (name) => {
     const file = path.join(tmp, "real-" + name);
@@ -31,6 +31,7 @@ function build() {
     TMP=${JSON.stringify(tmp)}; REPO=${JSON.stringify(root)}
     source ${JSON.stringify(session)}
     mkdir -p "$NEST_HOME" "$NEST_BIN"
+    DEVKIT_GUARD_EXTRA=(${extras.join(" ")})
     sandbox_guard
     guard_check
   `;
@@ -121,6 +122,30 @@ t("the guard refuses every omarchy-system command, with any arguments", () => {
     for (const name of ["omarchy-system", "omarchy-system-lock", "omarchy-system-sleep-lock", "poweroff", "reboot", "shutdown", "hyprlock", "uwsm"]) {
       assert.notEqual(g.run(name, "anything", "at", "all").status, 0, name);
     }
+  } finally {
+    g.cleanup();
+  }
+});
+
+// Quick Settings changes the machine's radios, sound, backlight and notification state, which the session shares. devkit.conf
+// names each command it can run (QuickSettings.command's table) in DEVKIT_GUARD_EXTRA, and the guard refuses them all.
+t("the guard refuses every command Quick Settings can run, as devkit.conf lists them", () => {
+  const conf = fs.readFileSync(path.join(root, "devkit.conf"), "utf8");
+  const listed = (/^DEVKIT_GUARD_EXTRA=\(([^)]*)\)/m.exec(conf) || [, ""])[1].trim().split(/\s+/).filter(Boolean);
+  const QuickSettings = require("../QuickSettings.js");
+  const writes = [["wifi", true], ["wifi", false], ["bluetooth", true], ["bluetooth", false], ["dnd"], ["mute"], ["volume", 0.5], ["brightness", 50]]
+    .map(([name, value]) => QuickSettings.command(name, value));
+  const programs = [...new Set(writes.map((argv) => argv[0]))].sort();
+  assert.deepEqual([...listed].sort(), programs, "DEVKIT_GUARD_EXTRA in devkit.conf is the programs QuickSettings.command runs");
+  const g = build(listed);
+  try {
+    assert.equal(g.built.status, 0, g.built.stderr);
+    for (const argv of writes) {
+      const result = g.run(argv[0], ...argv.slice(1));
+      assert.notEqual(result.status, 0, `${argv.join(" ")} was not refused`);
+      assert.match(result.stderr, /refused/, argv.join(" "));
+    }
+    assert.equal(g.refused().length, writes.length, g.refused().join("\n"));
   } finally {
     g.cleanup();
   }
