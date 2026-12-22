@@ -14,7 +14,7 @@ Item {
   property var item: null
   property color colText: "white"
   property color colHover: "gray"
-  property int iconSize: 22
+  property int iconSize: 16
 
   // `button` is "left", "middle" or "right".
   signal clicked(string button)

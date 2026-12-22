@@ -35,7 +35,7 @@ Item {
   signal closeRequested
 
   readonly property int pad: Style.space(12)
-  readonly property int cell: Style.space(40)
+  readonly property int cell: Style.space(32)
   readonly property int cellGap: Style.space(4)
   readonly property var items: view.tray ? view.tray.items : []
   readonly property var grid: TrayOverflow.gridSize(view.items.length, view.cell, view.cellGap)
@@ -152,7 +152,7 @@ Item {
             width: view.cell
             height: view.cell
             item: icon.modelData
-            iconSize: Style.space(22)
+            iconSize: Style.space(16)
             colText: view.colText
             colHover: view.colHover
             onClicked: function (button) { view.press(icon.modelData, button) }
