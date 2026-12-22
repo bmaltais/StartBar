@@ -9,7 +9,7 @@ The plugin's name, as users see it. It is not a part of the plugin: the panel is
 _Avoid_: using StartBar for the panel or the Start menu
 
 **Dock**:
-The bar along an edge of a monitor (the bottom, or with `position` the top, left or right) that holds Items, with a Start button at its start (the left end, or the top of the column on a side edge) and an optional clock at its end (with the Status button before it when Quick Settings is on). On the bottom and top it is full-width. Every monitor gets its own Dock, and each Dock shows the same Items (with `workspaceSections` on, each shows the Sections of its own monitor). It is always visible unless auto-hide is on, when it is Hidden or Revealed. Users know it as the taskbar.
+The bar along an edge of a monitor (the bottom, or with `position` the top, left or right) that holds Items, with a Start button at its start (the left end, or the top of the column on a side edge) and an optional clock at its end (with the Tray button and the Status button before it when the tray overflow and Quick Settings are on). On the bottom and top it is full-width. Every monitor gets its own Dock, and each Dock shows the same Items (with `workspaceSections` on, each shows the Sections of its own monitor). It is always visible unless auto-hide is on, when it is Hidden or Revealed. Users know it as the taskbar.
 _Avoid_: panel; a bare "bar" where it could be read as the Omarchy bar at the top of the screen
 
 **Item**:
@@ -118,11 +118,15 @@ _Avoid_: preview mode, peek, temporary menu
 
 **Status button**:
 With `showQuickSettings` on, the strip of glyphs (network, volume, and the battery when there is one) before the clock at the Dock's end, 4 px from it (above the clock on a side edge). Left click opens Quick Settings. It and the clock are the Dock's end block.
-_Avoid_: tray, system tray, indicators, status icons (a tray icon is a StatusNotifier item, which StartBar does not show)
+_Avoid_: tray, system tray, indicators, status icons (a tray icon is a StatusNotifier item, which the Tray overflow shows, not this button)
 
 **Quick Settings**:
 The flyout the Status button opens: tiles for Wi-Fi, Bluetooth and Do Not Disturb, then brightness (a backlight only), volume and the battery. It is drawn inside the Dock's own panel, like the Start menu, and shows only what the machine has.
 _Avoid_: control center, action center, settings panel, panel (the panel is the Dock's window), flyout in user-facing text; "Settings" alone (that is the settings window)
+
+**Tray overflow**:
+With `showTray` on, the `^` button before the Status button (the Tray button) and the flyout it opens: the system tray's icons (StatusNotifier items, minus the Passive ones) in a grid, each clicked to activate it or to show the app's own menu, drawn in the same card. It is drawn inside the Dock's own panel, like the Start menu and Quick Settings, and never open with either.
+_Avoid_: system tray area, notification area, hidden icons, tray (alone: it can be read as the Omarchy bar's tray), flyout in user-facing text
 
 ## Dock states
 

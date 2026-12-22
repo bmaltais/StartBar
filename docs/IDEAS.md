@@ -17,7 +17,7 @@ Status is `next` (do these first), `later`, or `declined`.
 | [Skip the reveal slide](#skip-the-reveal-slide) | later | |
 | [Scroll on the Status button changes the volume](#scroll-on-the-status-button-changes-the-volume) | later | |
 | [More Quick Settings tiles](#more-quick-settings-tiles) | later | |
-| [Tray icons and a clock calendar, when the Omarchy bar is hidden](#tray-icons-and-a-clock-calendar-when-the-omarchy-bar-is-hidden) | later | |
+| [A clock calendar, when the Omarchy bar is hidden](#a-clock-calendar-when-the-omarchy-bar-is-hidden) | later | |
 
 The three `next` rows stay inside the Start menu and the clock. The Quick Settings rows build on the Status button. [scripts/smoke.sh](../scripts/smoke.sh) already screenshots the Dock, the Start menu and the settings window. The `later` rows change the All apps catalog or the reveal.
 
@@ -59,9 +59,9 @@ Scrolling the wheel over the Status button steps the volume (and a middle click 
 
 Night light (`omarchy-toggle-nightlight`) and stay awake (`omarchy-toggle-idle`) as tiles, and an arrow on the Wi-Fi and Bluetooth tiles that opens Omarchy's own network and Bluetooth panels for choosing a network or a device (the flyout only switches the radios). Each needs a way to read its state in process first, and a row in the command table of `QuickSettings.js`.
 
-### Tray icons and a clock calendar, when the Omarchy bar is hidden
+### A clock calendar, when the Omarchy bar is hidden
 
-[ADR 0005](adr/0005-the-taskbar-shows-quick-settings.md) leaves both out because Omarchy's bar at the top has them. For a user who hides that bar, a StatusNotifier host (icons, their menus, an overflow) and a month grid on a click of the clock would be the two things the Dock then lacks. Neither is started: a tray host is a large piece of work with no request behind it.
+[ADR 0005](adr/0005-the-taskbar-shows-quick-settings.md) leaves it out because Omarchy's bar at the top has it. For a user who hides that bar, a month grid on a click of the clock is what the Dock then lacks. Not started: no request behind it. (The tray's icons are the tray overflow, [ADR 0006](adr/0006-the-taskbar-shows-the-tray-overflow.md).)
 
 ## Declined
 
@@ -71,7 +71,7 @@ These are declined only here:
 
 | Idea | Standing decision |
 | --- | --- |
-| Tray icons, widgets, a touch spacing mode | The Omarchy bar is at the top of the screen and has the tray. The Dock's status is the optional clock and, with `showQuickSettings`, the Status button ([ADR 0005](adr/0005-the-taskbar-shows-quick-settings.md)). |
+| Plugin widgets of the Omarchy bar, a touch spacing mode | A plugin widget is hosted by Omarchy's bar only (the plugin kit gives a `service` like StartBar no way to place one), so it stays on the Omarchy bar. The Dock's status is the optional clock, with `showQuickSettings` the Status button ([ADR 0005](adr/0005-the-taskbar-shows-quick-settings.md)) and with `showTray` the tray's icons behind a `^` ([ADR 0006](adr/0006-the-taskbar-shows-the-tray-overflow.md)). |
 | A skin format, acrylic, or a private accent | Colours and fonts follow the Omarchy theme. The spec's `colorScheme`, opacity, `transparent` and `startIcon` are the look controls. |
 | A matrix of click and modifier actions | Left click focuses or launches, middle click launches a new instance, right click opens the Item menu or the Bar menu. The Start button runs one command. |
 | A backup button | The plugin's entry in `~/.config/omarchy/shell.json` is the backup, including Pins, Placed Pin positions, Start Pins and recent Apps. |
